@@ -142,22 +142,23 @@ Resizing high-resolution images directly to $224 \times 224$ blurs subtle diffus
 During inference, Algorithm~\ref{alg:tta_gradcam} forms a multi-scale batch containing the global $224 \times 224$ view, its horizontal mirror, and up to seven native-resolution $224 \times 224$ crops (center, four corners, and interior quadrants when $\min(W, H) > 448$). When native crops exhibit strong synthesis cues ($\max p > 0.75$ or top-2 native mean $> 0.60$), the aggregator up-weights peak patch responses rather than averaging them out. Simultaneously, forward and backward hooks on the final convolutional layer (\texttt{conv\_head}) compute Grad-CAM activation maps~\cite{selvaraju2020gradcam}, pooled across a $4 \times 4$ spatial reticle where cell means exceeding $0.60$ receive \texttt{high} suspicion tiers.
 
 \begin{algorithm}[t]
-\caption{Multi-Scale Native-Patch TTA and Grad-CAM Spatial Attribution}
+\caption{Multi-Scale Native-Patch TTA and Grad-CAM Attribution}
 \label{alg:tta_gradcam}
+{\footnotesize
 \begin{algorithmic}[1]
-\Require Image path $X$, EfficientNet-B0 model $\mathcal{M}_\theta$, input dimension $S=224$
-\Ensure Synthetic probability $p_{\text{AI}}$, confidence $c_{\text{DL}}$, $4 \times 4$ reticle $\mathcal{R}$
-\State $I \gets \text{JPEGDecode}(\text{JPEGEncode}(\text{LoadRGB}(X), Q=90))$ \Comment{Perturbation guard}
-\State $(W, H) \gets \text{Dimensions}(I)$
-\State $\mathcal{B} \gets [\text{Resize}_{S \times S}(I),\; \text{Resize}_{S \times S}(\text{Flip}_H(I))]$
+\Require Image $X$, EfficientNet-B0 $\mathcal{M}_\theta$, size $S=224$
+\Ensure AI prob. $p_{\text{AI}}$, confidence $c_{\text{DL}}$, $4{\times}4$ reticle $\mathcal{R}$
+\State $I \gets \text{JPEGDecode}(\text{JPEGEncode}(\text{LoadRGB}(X), Q{=}90))$
+\State $(W, H) \gets \text{Size}(I)$
+\State $\mathcal{B} \gets [\text{Resize}_{S\times S}(I),\; \text{Resize}_{S\times S}(\text{Flip}_H(I))]$
 \If{$\min(W, H) \ge S$}
-    \State Append native $S \times S$ center and four corner crops from $I$ to $\mathcal{B}$
+    \State Append native $S{\times}S$ center and 4 corner crops to $\mathcal{B}$
     \If{$W > 2S \land H > 2S$}
-        \State Append two interior quadrant $S \times S$ crops to $\mathcal{B}$
+        \State Append 2 interior quadrant $S{\times}S$ crops to $\mathcal{B}$
     \EndIf
 \EndIf
 \State $\mathbf{p} \gets \sigma(\mathcal{M}_\theta(\mathcal{B}))$; $\mathbf{p}_{\text{nat}} \gets \mathbf{p}[2:]$ if $|\mathbf{p}| > 2$ else $\mathbf{p}$
-\State $\bar{p} \gets \text{Mean}(\mathbf{p})$, $p_{\max} \gets \max(\mathbf{p})$, $p_{75} \gets \text{Percentile}_{75}(\mathbf{p})$
+\State $\bar{p} \gets \text{Mean}(\mathbf{p})$, $p_{\max} \gets \max(\mathbf{p})$, $p_{75} \gets \text{P}_{75}(\mathbf{p})$
 \State $p_{\text{top2}} \gets \text{Mean}(\text{Sort}(\mathbf{p}_{\text{nat}})[-2:])$
 \If{$p_{\max} > 0.75 \lor p_{\text{top2}} > 0.60$}
     \State $p_{\text{AI}} \gets 0.40\, p_{\max} + 0.35\, p_{\text{top2}} + 0.25\, \bar{p}$
@@ -166,11 +167,12 @@ During inference, Algorithm~\ref{alg:tta_gradcam} forms a multi-scale batch cont
 \Else
     \State $p_{\text{AI}} \gets 0.60\, \bar{p} + 0.25\, p_{75} + 0.15\, p_{\max}$
 \EndIf
-\State Register hooks on $\mathcal{M}_\theta.\text{conv\_head}$; compute gradient-weighted map $L = \text{ReLU}(\sum_k \alpha_k A^k)$ on $\mathcal{B}[0]$
-\State Normalize $L \in [0, 1]$, resize to $S \times S$, and pool into $4 \times 4$ reticle scores $\mathcal{R}_{r,c}$
-\State Calibrate $c_{\text{DL}}$ from $|p_{\text{AI}} - 0.5|$ (capped at $0.30$ for screenshots)
+\State Compute Grad-CAM $L = \text{ReLU}(\sum_k \alpha_k A^k)$ on $\text{conv\_head}$
+\State Normalize $L \in [0, 1]$, resize to $S{\times}S$, pool into $4{\times}4$ grid $\mathcal{R}$
+\State Calibrate $c_{\text{DL}}$ from $|p_{\text{AI}} - 0.5|$ (capped at $0.30$ if screenshot)
 \State \Return $(p_{\text{AI}}, c_{\text{DL}}, \mathcal{R})$
 \end{algorithmic}
+}
 \end{algorithm}
 
 \subsection{Context-Aware Dual-Axis Evidence Fusion}
@@ -198,45 +200,48 @@ Separating evidentiary mass $M$ from directional polarity ensures that contradic
 \begin{algorithm}[t]
 \caption{Context-Aware Dual-Axis Evidence Fusion}
 \label{alg:fusion}
+{\footnotesize
 \begin{algorithmic}[1]
-\Require Atomic evidence list $\mathcal{E}$, reliability map $R$, edit-finding set $\mathcal{K}_{\text{edit}}$
-\Ensure Verdict $V \in \{\text{likely\_ai\_generated}, \text{likely\_authentic}, \text{likely\_edited}, \text{inconclusive}\}$, $(L_{\text{AI}}, C, L_{\text{Edit}})$
+\Require Evidence $\mathcal{E}$, reliability $R$, edit keys $\mathcal{K}_{\text{edit}}$
+\Ensure Verdict $V \in \{V_{\text{AI}}, V_{\text{Real}}, V_{\text{Edit}}, V_{\text{Inc}}\}$, $(L_{\text{AI}}, C, L_{\text{Edit}})$
 \If{$\mathcal{E} = \emptyset$}
-    \State \Return $(\text{inconclusive}, 50.0, 0.0, 0.0)$
+    \State \Return $(V_{\text{Inc}}, 50.0, 0.0, 0.0)$
 \EndIf
-\State Detect channel flags $\text{isScreen}, \text{isMsg}$ from \texttt{platform\_source\_identified} in $\mathcal{E}$
+\State Extract flags $\text{isScreen}, \text{isMsg}$ from platform metadata in $\mathcal{E}$
 \State $S_{\text{dir}} \gets 0$, $W_{\text{dir}} \gets 0$, $W_{\text{edit}} \gets 0$, $\mathcal{R}_{\text{seen}} \gets []$
 \ForAll{$e_i \in \mathcal{E}$}
-    \State $r' \gets R[e_i.\text{detector}]$
-    \If{$\text{isScreen} \land e_i.\text{detector} \in \{\text{frequency}, \text{noise\_residual}, \text{prnu}\}$}
+    \State $r' \gets R[e_i.\text{det}]$
+    \If{$\text{isScreen} \land e_i.\text{det} \in \{\text{freq}, \text{noise}, \text{prnu}\}$}
         \State $r' \gets 0.35 \cdot r'$
     \EndIf
-    \If{$\text{isMsg} \land e_i.\text{detector} \in \{\text{prnu}, \text{noise\_residual}\}$}
+    \If{$\text{isMsg} \land e_i.\text{det} \in \{\text{prnu}, \text{noise}\}$}
         \State $r' \gets 0.60 \cdot r'$
     \EndIf
-    \State $w_i \gets r' \cdot \omega(e_i.\text{severity}) \cdot \text{clip}(e_i.\text{confidence}, 0, 1)$
-    \If{$e_i.\text{finding} \in \mathcal{K}_{\text{edit}}$}
+    \State $w_i \gets r' \cdot \omega(e_i.\text{sev}) \cdot \text{clip}(e_i.\text{conf}, 0, 1)$
+    \If{$e_i.\text{key} \in \mathcal{K}_{\text{edit}}$}
         \State $W_{\text{edit}} \gets W_{\text{edit}} + w_i$
     \EndIf
-    \If{$e_i.\text{direction} \neq \text{neutral}$}
-        \State $S_{\text{dir}} \gets S_{\text{dir}} + (+1 \text{ if } e_i.\text{direction}=\text{toward\_ai else } -1)\cdot w_i$
-        \State $W_{\text{dir}} \gets W_{\text{dir}} + w_i$; append $r'$ to $\mathcal{R}_{\text{seen}}$
+    \If{$e_i.\text{dir} \neq \text{neutral}$}
+        \State $\text{sgn} \gets +1$ if $e_i.\text{dir} = \text{toward\_ai}$ else $-1$
+        \State $S_{\text{dir}} \gets S_{\text{dir}} + \text{sgn} \cdot w_i$; $W_{\text{dir}} \gets W_{\text{dir}} + w_i$
+        \State Append $r'$ to $\mathcal{R}_{\text{seen}}$
     \EndIf
 \EndFor
 \State Compute $L_{\text{AI}}$, $M$, $C$, and $L_{\text{Edit}}$ via Equations (3)--(6)
 \If{$C < 22$}
-    \State $V \gets \text{inconclusive}$
+    \State $V \gets V_{\text{Inc}}$
 \ElsIf{$L_{\text{AI}} \ge 55 \land L_{\text{Edit}} < 25$}
-    \State $V \gets \text{likely\_ai\_generated}$
+    \State $V \gets V_{\text{AI}}$
 \ElsIf{$L_{\text{AI}} \le 45 \land L_{\text{Edit}} < 25$}
-    \State $V \gets \text{likely\_authentic}$
+    \State $V \gets V_{\text{Real}}$
 \ElsIf{$L_{\text{Edit}} \ge 25$}
-    \State $V \gets \text{likely\_edited}$
+    \State $V \gets V_{\text{Edit}}$
 \Else
-    \State $V \gets \text{likely\_ai\_generated}$ if $L_{\text{AI}} > 50$ else $\text{likely\_authentic}$
+    \State $V \gets V_{\text{AI}}$ if $L_{\text{AI}} > 50$ else $V_{\text{Real}}$
 \EndIf
 \State \Return $(V, L_{\text{AI}}, C, L_{\text{Edit}})$
 \end{algorithmic}
+}
 \end{algorithm}
 
 
@@ -256,18 +261,21 @@ Evaluation drew upon $N=500$ held-out test images ($256 \times 256$ PNG) compile
 \centering
 \caption{Benchmark Dataset Composition and Runtime Specifications}
 \label{tab:datasets}
+\setlength{\tabcolsep}{4pt}
+\resizebox{\columnwidth}{!}{%
 \begin{tabular}{@{}lll@{}}
 \toprule
-\textbf{Component} & \textbf{Specification} & \textbf{Sample Count / Version} \\
+\textbf{Component} & \textbf{Specification} & \textbf{Count / Version} \\
 \midrule
-MultiGen Test Split & MS COCO Real vs. 5 Generators & $N=300$ (150 Real, 150 AI) \\
-\;\;$\hookrightarrow$ Per-Generator & DALL-E 3, MJ v6, SD2.1, SD3, SDXL & 30 samples / generator \\
-HighRes Test Split & Real Camera vs. Modern GenAI & $N=200$ (100 Real, 100 AI) \\
-Robustness Suite & MultiGen Subset $\times$ 9 Channels & $N=60$ / condition (540 runs) \\
-Neural Backbone & EfficientNet-B0 (\texttt{v3.0-224px}) & PyTorch 2.13.0, \texttt{timm} 1.0.28 \\
-Hardware & Intel Core i7-13620H (16 cores) & CPU-only inference, Win 11 \\
+MultiGen Test Split & MS COCO Real vs. 5 Gen. & $N=300$ (150 Real, 150 AI) \\
+\;\;Per-Generator & DALL-E 3, MJ6, SD2.1/3/XL & 30 samples / generator \\
+HighRes Test Split & Real Camera vs. GenAI & $N=200$ (100 Real, 100 AI) \\
+Robustness Suite & MultiGen $\times$ 9 Channels & $N=60$ / cond. (540 runs) \\
+Neural Backbone & EfficientNet-B0 (\texttt{224px}) & PyTorch 2.13, \texttt{timm} 1.0 \\
+Hardware & Intel Core i7-13620H & 16-core CPU, Win 11 \\
 \bottomrule
-\end{tabular}
+\end{tabular}%
+}
 \end{table}
 
 Performance was quantified using binary classification accuracy (treating \texttt{likely\_ai\_generated} as positive and \texttt{likely\_authentic}, \texttt{likely\_edited}, and \texttt{inconclusive} as negative), precision, recall, F1 score, false positive rate (FPR), and empirical Receiver Operating Characteristic Area Under the Curve (ROC-AUC) computed directly from continuous $L_{\text{AI}}$ scores. For four-regime confusion analysis, we also recorded mean epistemic confidence ($C$) and explicit \texttt{inconclusive} rejection rates.
@@ -280,6 +288,8 @@ Table~\ref{tab:baselines} summarizes detection performance across all $N=500$ im
 \centering
 \caption{Baseline Comparison Across Full Benchmark ($N=500$)}
 \label{tab:baselines}
+\setlength{\tabcolsep}{4pt}
+\resizebox{\columnwidth}{!}{%
 \begin{tabular}{@{}lccccc@{}}
 \toprule
 \textbf{Method / Baseline} & \textbf{Acc.} & \textbf{Prec.} & \textbf{Rec.} & \textbf{F1} & \textbf{AUC} \\
@@ -292,7 +302,8 @@ EfficientNet-B0 (Single) & \textbf{95.00\%} & 92.45\% & \textbf{98.00\%} & \text
 EfficientNet-B0 (TTA) & 94.60\% & 92.72\% & 96.80\% & 94.72\% & 0.988 \\
 \textbf{Proposed 11-Det. Fusion} & 92.80\% & \textbf{93.85\%} & 91.60\% & 92.71\% & 0.970 \\
 \bottomrule
-\end{tabular}
+\end{tabular}%
+}
 \end{table}
 
 \begin{figure*}[t]
@@ -312,6 +323,8 @@ To quantify the structural contribution of each forensic layer, Table~\ref{tab:a
 \centering
 \caption{Component-Wise Ablation Study ($N=500$)}
 \label{tab:ablation}
+\setlength{\tabcolsep}{4pt}
+\resizebox{\columnwidth}{!}{%
 \begin{tabular}{@{}lccccc@{}}
 \toprule
 \textbf{Configuration} & \textbf{Acc.} & \textbf{F1} & \textbf{AUC} & \textbf{Conf.} & \textbf{Inconcl.} \\
@@ -323,10 +336,11 @@ w/o Spectral (FFT, ELA, JPG) & 92.80\% & 92.71\% & 0.970 & 71.3\% & 6 \\
 w/o Biometrics \& Structure & 94.60\% & 94.63\% & 0.969 & 71.2\% & 8 \\
 w/o Provenance (Meta, Hash) & 92.60\% & 92.49\% & 0.968 & 70.5\% & 8 \\
 \bottomrule
-\end{tabular}
+\end{tabular}%
+}
 \end{table}
 
-Removing the deep learning branch causes accuracy to collapse to 50.00\% (F1 = 0.79\%); critically, rather than issuing reckless low-quality guesses, mean epistemic confidence drops from 71.4\% to \textbf{16.1\%}, automatically routing 423 of 500 cases (84.6\%) to \texttt{inconclusive}. Removing sensor physics (\texttt{prnu} and \texttt{noise\_residual}) lowers mean confidence by 6.9 percentage points (71.4\% to 64.5\%) and increases inconclusive rejections from 6 to 20, proving that physical residual cues anchor decision certainty. Conversely, omitting \texttt{biometrics/structure} or \texttt{noise\_residual} raises strict binary accuracy to 94.60\% because 256-pixel downscaled real photographs occasionally exhibit block-level variance spikes that route 10 real images (4.0\%) to \texttt{likely\_edited} rather than \texttt{likely\_authentic}.
+Removing the deep learning branch causes accuracy to collapse to 50.00\% (F1 = 0.79\%); rather than issuing reckless low-quality guesses, mean epistemic confidence drops from 71.4\% to \textbf{16.1\%}, automatically routing 423 of 500 cases (84.6\%) to \texttt{inconclusive}. Removing sensor physics (\texttt{prnu} and \texttt{noise\_residual}) lowers mean confidence by 6.9 percentage points (71.4\% to 64.5\%) and increases inconclusive rejections from 6 to 20, proving that physical residual cues anchor decision certainty. Conversely, omitting \texttt{biometrics/structure} or \texttt{noise\_residual} raises strict binary accuracy to 94.60\% because 256-pixel downscaled real photographs occasionally exhibit block-level variance spikes that route 10 real images (4.0\%) to \texttt{likely\_edited} rather than \texttt{likely\_authentic}.
 
 \subsection{Channel Compression and Perturbation Robustness}
 
