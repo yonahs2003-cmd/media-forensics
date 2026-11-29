@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Media Authenticity Engine — Evidence-Based Image Forensics</title>
+<meta name="description" content="Upload an image for forensic analysis. Evidence-based AI detection, frequency analysis, error-level analysis, and metadata extraction — not a verdict machine.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Sans+Condensed:wght@600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <div class="brand">
+      <div class="brand-mark">MA</div>
+      <div>
+        <h1>Media Authenticity Engine</h1>
+        <p>Evidence-based image forensics — not a verdict machine</p>
+      </div>
+    </div>
+    <div class="case-meta" id="caseMeta">
+      CASE <span id="caseId">—</span><br>
+      OPENED <span id="caseTime">—</span>
+    </div>
+  </header>
+
+  <div class="main-layout">
+    <!-- Case History Sidebar -->
+    <aside class="sidebar">
+      <div class="panel">
+        <div class="panel-head"><span>Case History</span></div>
+        <div class="panel-body" style="padding:0;">
+          <div id="caseHistoryList" class="history-list">
+            <div class="history-empty">No past cases found.</div>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main analysis workspace -->
+    <div class="content-area">
+      <div class="error" id="errorBox"></div>
+
+      <div class="dropzone" id="dropzone">
+        <div class="dropzone-content">
+          <div class="dropzone-icon">
+            <svg viewBox="0 0 24 24" width="44" height="44" fill="none" stroke="currentColor" stroke-width="1.25">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 16.5V9.75m0 0l3 3m-3-3l-3 3M6.75 19.5h10.5a2.25 2.25 0 002.25-2.25V6.75A2.25 2.25 0 0017.25 4.5H6.75A2.25 2.25 0 004.5 6.75v10.5a2.25 2.25 0 002.25 2.25z" />
+            </svg>
+          </div>
+          <p>Drop an image here, or click to upload</p>
+          <div class="hint">JPG · PNG · WEBP — analyzed against the local API at <span id="apiHost"></span></div>
+        </div>
+        <input type="file" id="fileInput" accept="image/*">
+        <div class="btn-row">
+          <button class="btn" id="browseBtn" type="button">Choose file</button>
+          <button class="btn" id="demoBtn" type="button">Load demo report</button>
+        </div>
+      </div>
+
+      <div class="loading" id="loading">
+        <div class="spinner"></div>
+        Running detectors — metadata · frequency · error-level · model · visual registry —
+        <div id="loadingProgress" class="loading-progress"></div>
+      </div>
+
+      <div id="report">
+        <div class="grid">
+          <!-- Image panel -->
+          <div class="panel">
+            <div class="panel-head"><span>Exhibit</span><span id="fileMeta"></span></div>
+            <div class="panel-body">
+              <div class="imgwrap" id="imgWrap">
+                <img id="previewImg" src="" alt="uploaded exhibit">
+                <canvas id="heatmapCanvas" width="400" height="400"></canvas>
+                <div class="reticle" id="reticleOverlay"></div>
+                <div class="scanline" id="scanline" style="display:none"></div>
+              </div>
+              <div class="view-tabs">
+                <button class="view-tab active" data-view="original">Original</button>
+                <button class="view-tab" data-view="heatmap">Heatmap</button>
+                <button class="view-tab" data-view="fft">FFT Spectrum</button>
+                <button class="view-tab" data-view="sidebyside">Side-by-side</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Verdict panel -->
+          <div class="panel">
+            <div class="panel-head"><span>Verdict</span><span id="procTime"></span></div>
+            <div class="panel-body">
+              <div class="verdict-block">
+                <div class="gauge">
+                  <svg viewBox="0 0 150 150" width="150" height="150">
+                    <circle cx="75" cy="75" r="62" fill="none" stroke="#2b323b" stroke-width="10"/>
+                    <circle id="gaugeArc" cx="75" cy="75" r="62" fill="none" stroke="var(--amber)"
+                            stroke-width="10" stroke-linecap="round"
+                            stroke-dasharray="389.6" stroke-dashoffset="389.6"/>
+                  </svg>
+                  <div class="gauge-center">
+                    <div class="gauge-num" id="gaugeNum">—</div>
+                    <div class="gauge-label">AI LIKELIHOOD</div>
+                  </div>
+                </div>
+                <div class="verdict-text">
+                  <div class="verdict-tag" id="verdictTag">—</div>
+                  <div class="metric-row"><span>Confidence</span><span id="confNum">—</span></div>
+                  <div class="confidence-bar-track"><div class="confidence-bar-fill" id="confBar" style="width:0%"></div></div>
+                  <div class="metric-row"><span>Editing likelihood</span><span id="editNum">—</span></div>
+                  <div class="confidence-bar-track"><div class="confidence-bar-fill" id="editBar" style="width:0%"></div></div>
+                  <div class="metric-row"><span>Evidence items</span><span id="evCount">—</span></div>
+                </div>
+              </div>
+              <div class="summary-text" id="summaryText"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Evidence ledger -->
+        <div class="grid" style="grid-template-columns:1fr;">
+          <div class="panel">
+            <div class="panel-head"><span>Evidence Ledger</span><span>ordered by severity</span></div>
+            <div id="evidenceList"></div>
+          </div>
+        </div>
+
+        <!-- Suspicious regions + Metadata side by side -->
+        <div class="grid">
+          <div class="panel">
+            <div class="panel-head"><span>Suspicious Regions</span></div>
+            <div class="panel-body" id="regionsContainer"></div>
+          </div>
+          <div class="panel">
+            <div class="panel-head"><span>Metadata</span></div>
+            <div class="panel-body">
+              <div class="kv-grid" id="metaGrid"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Conclusion -->
+        <div class="grid" style="grid-template-columns:1fr;">
+          <div class="panel">
+            <div class="panel-head"><span>Conclusion</span></div>
+            <div class="panel-body">
+              <div class="conclusion-text" id="conclusionText"></div>
+              <div class="conclusion-disclaimer" id="conclusionDisclaimer"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <footer>MEDIA AUTHENTICITY ENGINE — PROBABILISTIC OUTPUT · NOT A LEGAL DETERMINATION · v0.1.0-mvp</footer>
+</div>
+
+<script src="app.js?v=2"></script>
+</body>
+</html>

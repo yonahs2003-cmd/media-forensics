@@ -1,0 +1,167 @@
+================================================================================
+MEDIA AUTHENTICITY ENGINE — SYSTEM ARCHITECTURE & STATUS REPORT
+================================================================================
+Generated: 2026-08-18 11:16:40
+Environment: Windows (PowerShell)
+Workspace: c:\Users\yonah\OneDrive\Desktop\PG\media-forensics
+================================================================================
+
+1. WHAT HAS BEEN DONE & CURRENT STATUS
+--------------------------------------------------------------------------------
+* Diagnosed and Fixed Test Failures:
+  Identified that three reverse image search tests (test_mock_registry_real_hit,
+  test_mock_registry_ai_hit, and test_no_match) in the test suite were failing 
+  because they expected SECURE_MODE to be false. However, the system default for 
+  privacy-safety is SECURE_MODE=true.
+  
+  Fixed this by editing `backend/tests/test_detectors.py` to establish setup_method
+  and teardown_method structures for TestReverseImageDetector. The environment 
+  variable SECURE_MODE is now isolated, overridden to "False" for tests expecting 
+  live/mock web searches, and cleanly restored to the user's host environment configuration.
+
+* Compiled and Verified Frontend:
+  Executed `npm.cmd run build` inside the `frontend/next-app/` directory to 
+  compile the React/Next.js dashboard. The build succeeded, outputting the fully
+  optimized static site files into the `frontend/next-app/out/` directory.
+
+* Verified Database and Endpoint Integration:
+  Validated that the SQLite database engine initializes `forensics.db` properly 
+  with the full database schema. 
+  
+  Ran manual API uploads (sending `sample_real.jpg` to the `/analyze/image` endpoint) 
+  and fetched the `/cases` endpoint. Verified that:
+  - Images are successfully uploaded and parsed by the forensic detectors.
+  - Results are aggregated into structured verdicts (Likelihood, Confidence, Editing Likelihood).
+  - Data is saved atomically in the database cases tables and matches are indexed.
+
+* Test Suite Status:
+  Executed the complete `pytest` test suite. All 60 automated tests now pass:
+  - 16/16 Aggregator Tests passed
+  - 6/6 Database Persistence Tests passed
+  - 29/29 Detector Analysis Tests passed
+  - 9/9 API & Security integration tests passed
+
+* Started Services:
+  Launched both the FastAPI backend server (port 8000) and the Next.js frontend
+  development server (port 3000) in the background.
+
+--------------------------------------------------------------------------------
+2. SYSTEM ARCHITECTURE & CONNECTION FLOW
+--------------------------------------------------------------------------------
+The Media Authenticity Engine is structured into three main layers:
+
+            +-------------------------------------------------+
+            |                    FRONTEND                     |
+            |   Next.js (Port 3000)  /  Legacy HTML (app.js)  |
+            +-----------------------+-------------------------+
+                                    |
+                                    | HTTP Requests (REST / Multipart)
+                                    v
+            +-------------------------------------------------+
+            |                 FASTAPI BACKEND                 |
+            |            FastAPI API (Port 8000)              |
+            +-----+-------------------------------------+-----+
+                  |                                     |
+                  | Parallel execution                  | DB Transactions
+                  v                                     v
+      +-----------+-----------+               +---------+---------+
+      |  FORENSIC DETECTORS   |               |     DATABASE      |
+      | - Metadata            |               |  SQLite/Postgres  |
+      | - Frequency (FFT/DCT) |               |  (forensics.db)   |
+      | - ELA Recompression   |               +-------------------+
+      | - AI Neural Heuristic |
+      | - Reverse Image Index |
+      | - Face Forensics      |
+      +-----------+-----------+
+                  |
+                  | Evidence lists
+                  v
+      +-----------+-----------+
+      |  EVIDENCE AGGREGATOR  |
+      | (Aggregates + Verdict)|
+      +-----------------------+
+
+* Connection Details:
+  - Frontend to Backend: When running in development (on port 3000), Next.js 
+    automatically detects the host environment. If it is running on a local 
+    machine, it connects to http://localhost:8000/ to upload exhibits and 
+    query case history.
+  - Backend to Frontend (Serving): When accessing the backend server directly 
+    at http://localhost:8000/, the FastAPI app automatically mounts static file 
+    handling. It tries to serve the compiled Next.js export (`next-app/out/index.html`) 
+    first. If the static export is not present, it gracefully falls back to the 
+    legacy HTML/CSS/JS frontend located in `frontend/index.html`.
+  - Database Layer: Connects to a local SQLite database file `backend/forensics.db`
+    by default (or PostgreSQL if DB_ENGINE=postgresql is specified).
+
+--------------------------------------------------------------------------------
+3. HOW DETECTORS AND AGGREGATORS WORK
+--------------------------------------------------------------------------------
+When an image is submitted (via `POST /analyze/image` or through the dropzone):
+
+* File Validation:
+  - Verifies file format and extension (.jpg, .jpeg, .png, .webp, .bmp).
+  - Protects against decompression bomb DoS attacks by restricting dimensions to
+    a maximum of 4000x4000 pixels.
+  - Limits file sizes to 25MB.
+
+* Parallel Detector Pipelines:
+  1. MetadataDetector (`backend/detectors/metadata.py`):
+     Extracts EXIF fields (device make/model, camera lens, GPS coordinates, 
+     software tags, capture dates). Raises indicators if metadata is stripped 
+     or edited (e.g., Photoshop signature in software tags).
+     
+  2. FrequencyDetector (`backend/detectors/frequency.py`):
+     Computes 2D Fast Fourier Transform (FFT) radial energy profiles and 
+     Discrete Cosine Transform (DCT) block-statistics. Real photos contain 
+     distinct sensor noise patterns; generative model pipelines (GANs/diffusion) 
+     tend to leave smooth frequency statistics or artificial grid artifacts.
+     
+  3. ELADetector (`backend/detectors/ela.py`):
+     Performs Error Level Analysis (ELA) by recompressing the image at a known 
+     quality level (e.g., JPEG 90) and calculating pixel distance. Areas that 
+     have been digitally altered/spliced compress differently compared to 
+     untouched regions, which shows up as high-error hotspot clusters.
+     
+  4. AIModelDetector (`backend/detectors/ai_model.py`):
+     Leverages classification models (or placeholder heuristics) to produce direct 
+     synthetic-vs-real probability outputs.
+     
+  5. ReverseImageDetector (`backend/detectors/reverse_image.py`):
+     Queries image databases. If SECURE_MODE=true, it operates entirely offline, 
+     checking the local database SHA-256 registry and returning manual lookup 
+     links to protect privacy. If SECURE_MODE=false, it uploads temporary files 
+     and leverages SerpApi Google Lens to look for live matches on the web.
+     
+  6. FaceDetector (`backend/detectors/face.py`):
+     Scans for facial components and extracts metadata regarding facial splicing 
+     and lighting consistency.
+
+* Aggregator / Evidence Fusion (`backend/evidence/aggregator.py`):
+  Collects the individual lists of Evidence items returned by the detectors.
+  It calculates two separate metrics to prevent skewed conclusions:
+  - Likelihood (Percentage probability that the image is AI-generated/modified).
+  - Confidence (Representing the strength/completeness of the evidence collected).
+  
+  If the evidence is conflicting (e.g. metadata says one thing, ELA says another, 
+  and AI scores are middle-ground), the aggregator returns an explicit verdict 
+  of `inconclusive` instead of forcing a false positive/negative.
+
+--------------------------------------------------------------------------------
+4. ACTIVE BACKGROUND SERVICES
+--------------------------------------------------------------------------------
+The following processes are currently running on your system:
+
+1. FastAPI Backend Server (Task ID: 2b60b8fa-72ab-4d9e-bbd1-360387649425/task-86)
+   - Command: `python -m uvicorn main:app --reload --port 8000`
+   - Directory: `c:\Users\yonah\OneDrive\Desktop\PG\media-forensics\backend`
+   - Log Location: C:\Users\yonah\.gemini\antigravity-ide\brain\2b60b8fa-72ab-4d9e-bbd1-360387649425\.system_generated\tasks\task-86.log
+
+2. Next.js Frontend Dev Server (Task ID: 2b60b8fa-72ab-4d9e-bbd1-360387649425/task-124)
+   - Command: `npm.cmd run dev`
+   - Directory: `c:\Users\yonah\OneDrive\Desktop\PG\media-forensics\frontend\next-app`
+   - Log Location: C:\Users\yonah\.gemini\antigravity-ide\brain\2b60b8fa-72ab-4d9e-bbd1-360387649425\.system_generated\tasks\task-124.log
+
+================================================================================
+To stop any background service, use the Antigravity `manage_task` kill commands.
+================================================================================

@@ -1,0 +1,178 @@
+@import "tailwindcss";
+
+:root {
+  --bg: #090b0e;
+  --panel: rgba(22, 27, 34, 0.7);
+  --panel-raised: rgba(33, 39, 48, 0.85);
+  --hairline: rgba(56, 68, 83, 0.4);
+  --text: #f0f3f6;
+  --muted: #9ba8b8;
+  --dim: #647385;
+  --amber: #e8a33d;
+  --red: #df584f;
+  --teal: #3abf9b;
+  --blue: #4f87e8;
+  --purple: #8b5cf6;
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-panel: var(--panel);
+  --color-panel-raised: var(--panel-raised);
+  --color-hairline: var(--hairline);
+  --color-text: var(--text);
+  --color-muted: var(--muted);
+  --color-dim: var(--dim);
+  --color-amber: var(--amber);
+  --color-red: var(--red);
+  --color-teal: var(--teal);
+  --color-blue: var(--blue);
+  --color-purple: var(--purple);
+  
+  --font-mono: var(--font-mono);
+  --font-sans: var(--font-sans);
+  --font-cond: var(--font-cond);
+}
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans), sans-serif;
+  min-height: 100vh;
+  position: relative;
+  overflow-x: hidden;
+  
+  /* Advanced technical grid background */
+  background-image:
+    linear-gradient(rgba(56, 68, 83, 0.15) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(56, 68, 83, 0.15) 1px, transparent 1px);
+  background-size: 32px 32px;
+  background-position: center;
+  background-attachment: fixed;
+}
+
+/* Premium ambient backdrop glow */
+body::before {
+  content: "";
+  position: absolute;
+  top: -150px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 700px;
+  height: 400px;
+  background: radial-gradient(circle, rgba(79, 135, 232, 0.08) 0%, rgba(232, 163, 61, 0.02) 60%, transparent 100%);
+  filter: blur(80px);
+  pointer-events: none;
+  z-index: 0;
+}
+
+/* Glassmorphism panel cards */
+.panel {
+  background: var(--panel);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid var(--hairline);
+  box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.3);
+  transition: transform 0.25s ease, border-color 0.25s ease, box-shadow 0.25s ease;
+}
+
+.panel:hover {
+  border-color: rgba(232, 163, 61, 0.25);
+  box-shadow: 0 12px 40px 0 rgba(0, 0, 0, 0.45);
+}
+
+/* Custom CSS keyframes and animations */
+@keyframes scan {
+  0% { top: 0% }
+  100% { top: 100% }
+}
+
+.scanline-animate {
+  animation: scan 3s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+/* Scrollbar styling for history panel */
+.history-list::-webkit-scrollbar {
+  width: 5px;
+}
+.history-list::-webkit-scrollbar-track {
+  background: transparent;
+}
+.history-list::-webkit-scrollbar-thumb {
+  background: var(--hairline);
+  border-radius: 4px;
+}
+.history-list::-webkit-scrollbar-thumb:hover {
+  background: var(--dim);
+}
+
+/* Custom transitions and animations */
+.transition-all-custom {
+  transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.scale-on-hover {
+  transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.scale-on-hover:hover {
+  transform: scale(1.015);
+}
+
+.history-item {
+  transition: background-color 0.2s ease, border-color 0.2s ease;
+}
+
+.btn-premium {
+  position: relative;
+  overflow: hidden;
+  transition: all 0.25s ease;
+}
+.btn-premium::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: -50%;
+  width: 200%;
+  height: 100%;
+  background: linear-gradient(to right, transparent, rgba(255,255,255,0.03), transparent);
+  transform: skewX(-15deg);
+  transition: 0.75s;
+}
+.btn-premium:hover::after {
+  left: 120%;
+}
+
+/* Error banner animations */
+@keyframes slideInDown {
+  from { transform: translateY(-12px); opacity: 0; }
+  to { transform: translateY(0); opacity: 1; }
+}
+@keyframes shake {
+  0%, 100% { transform: translateX(0); }
+  15%, 45%, 75% { transform: translateX(-4px); }
+  30%, 60%, 90% { transform: translateX(4px); }
+}
+@keyframes fadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.error-slide-in {
+  animation: slideInDown 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.error-shake {
+  animation: shake 0.5s ease-in-out;
+}
+.fade-in {
+  animation: fadeIn 0.3s ease;
+}
+
+/* Detector error card in evidence ledger */
+.detector-error-card {
+  border-style: dashed !important;
+  border-color: rgba(232, 163, 61, 0.35) !important;
+  background: rgba(232, 163, 61, 0.03) !important;
+}
+.detector-error-card:hover {
+  background: rgba(232, 163, 61, 0.06) !important;
+}

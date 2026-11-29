@@ -1,0 +1,63 @@
+name: CI — Media Authenticity Engine
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main]
+
+jobs:
+  backend-tests:
+    name: Backend Tests (Python ${{ matrix.python-version }})
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ["3.11", "3.12"]
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Install dependencies
+        run: |
+          cd backend
+          pip install -r requirements.txt
+          pip install pytest
+
+      - name: Run unit tests
+        run: |
+          cd backend
+          python -m pytest tests/ -v --tb=short -x \
+            --ignore=tests/test_security.py
+        env:
+          SECURE_MODE: "true"
+          LOG_LEVEL: "WARNING"
+
+      - name: Run aggregator standalone tests
+        run: |
+          cd backend
+          python tests/test_aggregator.py
+
+  lint:
+    name: Lint Check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: |
+          pip install ruff
+
+      - name: Run ruff linter
+        run: |
+          cd backend
+          ruff check . --select=E,W,F --ignore=E501

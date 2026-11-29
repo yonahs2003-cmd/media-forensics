@@ -1,0 +1,151 @@
+================================================================================
+MEDIA AUTHENTICITY ENGINE — COMPREHENSIVE PROJECT REPORT (FROM SCRATCH TO NOW)
+================================================================================
+Date: 2026-08-18
+Workspace Path: c:\Users\yonah\OneDrive\Desktop\PG\media-forensics
+================================================================================
+
+This document chronicles the full lifecycle of the Media Authenticity Engine, 
+outlining how it started, what has been implemented in both the backend and 
+frontend, how the subsystems connect, and its current operating status.
+
+--------------------------------------------------------------------------------
+1. PROJECT ORIGINS (FROM SCRATCH)
+--------------------------------------------------------------------------------
+The Media Authenticity Engine was conceived as a digital forensics framework 
+following the "evidence, not verdicts" paradigm. Rather than making a definitive 
+claim, the engine aggregates multiple distinct probabilistic indicators of 
+manipulation (splicing, recompression, AI generation markers, visual matching) 
+to supply investigators with a clear, traceable trail of evidence.
+
+At the very beginning, the codebase was structured as:
+* A basic FastAPI stub app (`backend/main.py`) with mocked endpoints.
+* A single monolith legacy frontend (`frontend/index.html`, `app.js`, `style.css`)
+  designed to load mock JSON reports.
+* Abstract interfaces for detectors without local training weights or full 
+  persistence capabilities.
+
+--------------------------------------------------------------------------------
+2. DETAILED BACKEND DEVELOPMENT HISTORY (CHRONOLOGICAL PROGRESS)
+--------------------------------------------------------------------------------
+Over the course of the project development, a robust multi-phase backend pipeline 
+was built:
+
+A. METADATA EXTRACTION (Phase 1)
+   - File: `backend/detectors/metadata.py`
+   - Purpose: Extracts standard EXIF records (camera device model, lens aperture, 
+     GPS coordinates, creation timestamp, software signatures).
+   - Logic: Identifies presence of editing tools (Photoshop, GIMP) and flags missing 
+     EXIF headers. Resolves the "no EXIF != AI" ambiguity by giving a very low 
+     confidence weight to missing EXIF tags, preventing false alarms.
+
+B. AI CLASSIFICATION MODEL (Phase 2)
+   - File: `backend/detectors/ai_model.py`
+   - Model Path: `backend/models/efficientnet_ai_detector.pt` (48MB)
+   - Purpose: Fine-tuned an EfficientNet-B0 network on the CIFAKE dataset to 
+     directly detect GAN/diffusion-generated image artifacts.
+   - Heuristics & Defense:
+     * In-memory JPEG recompression defense is run on incoming images to strip 
+       adversarial perturbation noise before inference.
+     * Grad-CAM extraction hooks on the last convolutional layer (`conv_head`) 
+       generate spatial activation grids. These highlight the exact region of the 
+       image that influenced the AI prediction.
+     * Safe Fallback: If model weights are missing, the detector seamlessly 
+       falls back to a noise-residual standard deviation heuristic (`ai_model_placeholder.py`) 
+       to prevent API runtime crashes.
+
+C. FACE Forensics (Phase 3)
+   - File: `backend/detectors/face.py`
+   - Model Path: `backend/models/face_detection_yunet.onnx`
+   - Purpose: Employs YuNet or Haar Cascades to locate faces within uploaded exhibits 
+     and flags splicing anomalies or inconsistent directional lighting.
+
+D. SPECTRAL & AC COEFFICIENT ANALYSIS (Phase 4)
+   - File: `backend/detectors/frequency.py`
+   - Purpose: Focuses on frequency-domain anomalies.
+   - Logic: Computes 2D Fast Fourier Transforms (FFT) to extract radial energy 
+     distribution profiles. Also calculates Discrete Cosine Transform (DCT) 
+     coefficients cross-block statistics to identify anomalous over-smoothing 
+     introduced during generative model upsampling.
+
+E. ERROR LEVEL ANALYSIS (ELA) (Phase 5)
+   - File: `backend/detectors/ela.py`
+   - Purpose: Identifies composite modifications (splicing, copy-paste alterations).
+   - Logic: Re-saves the image at a known JPEG compression quality (90) and computes 
+     the absolute pixel difference. Inconsistencies appear as high-contrast hotspots.
+
+F. REVERSE IMAGE VISUAL MATCHING (Phase 6)
+   - File: `backend/detectors/reverse_image.py`
+   - Purpose: Searches public databases to discover prior publications or AI source URLs.
+   - Logic: Interfaced with SerpApi's Google Lens engine. 
+   - Privacy Guard (Secure Mode): Configured `SECURE_MODE` (defaulting to True) 
+     which restricts live internet uploads of user exhibits, falling back to 
+     local SHA-256 hash checks and providing clickable manual search URLs to 
+     maintain local confidentiality.
+
+G. DATABASE PERSISTENCE LAYER (Phase 7)
+   - File: `backend/database.py`
+   - Database: SQLite (`backend/forensics.db`) or PostgreSQL.
+   - Schema:
+     * `cases`: Stores ID, timestamp, verdict, overall likelihood, confidence, 
+       processing time, and summary text.
+     * `media`: Stores dimensions, format type, filename, and SHA-256 hash.
+     * `metadata`: Connects camera, lens, software tags, and timestamps.
+     * `detector_results`: Stores raw scores, descriptions, and details (JSON format).
+     * `regions`: Indexes spatial coordinates (x, y, w, h) of suspicious hotspots.
+
+H. EVIDENCE FUSION ENGINE (Phase 8)
+   - File: `backend/evidence/aggregator.py`
+   - Purpose: Mathematical fusion of conflicting signals.
+   - Logic: Maps evidence items to direction (toward_ai, toward_real, neutral) 
+     and weights them based on detector reliability. Computes the overall 
+     verdict, total AI likelihood, and confidence interval. Resolves conflicting 
+     evidence as "inconclusive".
+
+--------------------------------------------------------------------------------
+3. FRONTEND MIGRATION HISTORY (PORTING TO NEXT.JS)
+--------------------------------------------------------------------------------
+To replace the legacy `app.js` monolith, the UI was ported to a React/Next.js (v16) 
+application inside `frontend/next-app/`. The frontend is fully modularized:
+
+* `components/Sidebar.js`:
+  Renders the Case History drawer. It polls cases on mount, lets the investigator 
+  switch between past reports, and issues HTTP DELETE commands to purge cases.
+* `components/ForensicGauge.js`:
+  Renders the circular radial SVG indicator with color gradients representing 
+  the AI likelihood (green = authentic, amber = warning, red = high likelihood).
+* `components/EvidenceLedger.js`:
+  Groups and displays findings in a detailed table sorted by severity (high, 
+  medium, low, neutral).
+* `components/CanvasOverlay.js`:
+  Manages canvas rendering. Users can toggle between the original image, ELA 
+  hotspot overlays, and Grad-CAM neural heatmaps.
+* `components/Timeline.js`:
+  Constructs a vertical provenance timeline (e.g. upload events, match dates).
+
+--------------------------------------------------------------------------------
+4. BUGS RESOLVED & CURRENT RUNNING STATE (TODAY)
+--------------------------------------------------------------------------------
+During testing and final integration, the following actions were successfully taken:
+
+* Environment Variable Leakage Fixed:
+  Corrected a test suite bug in `tests/test_detectors.py` where the global 
+  `SECURE_MODE=true` caused visual search integration tests to fail because they 
+  returned "secure_mode_active" rather than "internet_match_found". We isolated 
+  the environment variable via setup and teardown hooks. Now, all 60 tests pass.
+
+* Next.js Compiled successfully:
+  Built Next.js into a static export under `next-app/out/` utilizing `npm.cmd`.
+
+* Backend Configured:
+  The API server automatically serves the Next.js static files (`next-app/out/`) 
+  when visited at `http://localhost:8000/`, with a legacy fallback path.
+
+* Background Daemons Running:
+  - Backend API: http://localhost:8000 (running via uvicorn)
+  - Frontend Dev Server: http://localhost:3000 (running via next dev)
+
+================================================================================
+This details how the Media Authenticity Engine went from a mock prototype 
+to a fully-integrated, tested, persistent digital forensics pipeline.
+================================================================================

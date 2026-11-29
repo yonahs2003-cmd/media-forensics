@@ -1,0 +1,58 @@
+# ── Media Authenticity Engine ──
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.egg-info/
+*.egg
+dist/
+build/
+.pytest_cache/
+.mypy_cache/
+htmlcov/
+.coverage
+
+# Database
+*.db
+backend/forensics.db
+
+# Uploaded files (regenerated at runtime)
+backend/uploads/
+
+# Trained models (large binary files — download or train locally)
+backend/models/*.pt
+backend/models/*.onnx
+
+# Environment secrets
+.env
+.env.local
+.env.production
+
+# Node / Next.js
+node_modules/
+frontend/next-app/.next/
+frontend/next-app/out/
+.DS_Store
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS
+Thumbs.db
+Desktop.ini
+
+# Training & environment artifacts
+.venv/
+venv/
+data/
+backend/training/__pycache__/
+backend/training/training_log.json
+*.pdf
+!ieee_paper/figures/*.pdf
+*.docx
+lens_response.html

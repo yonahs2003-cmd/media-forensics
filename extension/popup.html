@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=380">
+  <title>Media Forensics Analyzer</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <!-- Header -->
+  <div class="header">
+    <div class="header-icon">MA</div>
+    <div class="header-text">
+      <h1>Media Forensics</h1>
+      <p>Image Authenticity Analyzer</p>
+    </div>
+    <button class="settings-btn" id="settings-toggle" title="Settings">⚙</button>
+  </div>
+
+  <!-- Settings Panel (hidden by default) -->
+  <div class="settings-panel" id="settings-panel">
+    <h2>Settings</h2>
+    <div class="form-group">
+      <label for="api-base-input">Backend URL</label>
+      <input type="text" id="api-base-input" placeholder="http://localhost:8000">
+    </div>
+    <div class="settings-actions">
+      <button class="btn btn-primary" id="save-settings">Save</button>
+      <button class="btn" id="cancel-settings">Cancel</button>
+    </div>
+  </div>
+
+  <!-- Main Content -->
+  <div class="content" id="main-content">
+
+    <!-- Idle State -->
+    <div class="state-idle animate-in" id="state-idle">
+      <div class="idle-icon">🔍</div>
+      <h2>Ready to Analyze</h2>
+      <p>Right-click any image on a webpage and select<br><strong>"Analyze with Media Forensics"</strong><br>to check for AI generation or manipulation.</p>
+    </div>
+
+    <!-- Loading State -->
+    <div class="state-loading animate-in" id="state-loading" style="display:none">
+      <div class="spinner"></div>
+      <h2>Analyzing Exhibit</h2>
+      <div class="progress-bar-track">
+        <div class="progress-bar-fill"></div>
+      </div>
+      <div class="loading-url" id="loading-url"></div>
+    </div>
+
+    <!-- Result State -->
+    <div class="state-result animate-in" id="state-result" style="display:none">
+      <div class="verdict-banner" id="verdict-banner"></div>
+
+      <div class="gauge-row">
+        <div class="gauge-card">
+          <div class="gauge-label">AI Likelihood</div>
+          <div class="gauge-value" id="ai-likelihood">—<span class="gauge-unit">%</span></div>
+        </div>
+        <div class="gauge-card">
+          <div class="gauge-label">Confidence</div>
+          <div class="gauge-value" id="confidence">—<span class="gauge-unit">%</span></div>
+        </div>
+      </div>
+
+      <div class="summary-text" id="summary-text"></div>
+
+      <div class="evidence-stats" id="evidence-stats"></div>
+
+      <div class="actions">
+        <a class="btn btn-primary" id="view-report" href="#" target="_blank">
+          📄 View Full Report
+        </a>
+        <a class="btn" id="download-report" href="#" target="_blank">
+          ⬇ Download Forensic Report
+        </a>
+        <a class="btn" id="open-app" href="#" target="_blank">
+          🌐 Open in Web App
+        </a>
+      </div>
+    </div>
+
+    <!-- Error State -->
+    <div class="state-error animate-in" id="state-error" style="display:none">
+      <div class="error-box">
+        <div class="error-label">Analysis Failed</div>
+        <div class="error-msg" id="error-msg"></div>
+      </div>
+      <div class="actions">
+        <button class="btn btn-primary" id="retry-btn">🔄 Retry Analysis</button>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- Footer -->
+  <div class="footer">
+    Media Authenticity Engine · Browser Extension v1.0
+  </div>
+
+  <script src="popup.js"></script>
+</body>
+</html>
