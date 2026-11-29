@@ -78,6 +78,37 @@ class TestAggregator:
         report = aggregate(evidence)
         assert report.editing_likelihood > 0
 
+    def test_recompressed_ai_retains_ai_verdict(self):
+        """Compressed AI images with soft compression edits must keep AI verdict."""
+        evidence = [
+            _ev(direction="toward_ai", confidence=0.92, severity="high",
+                detector="ai_model", finding="efficientnet_b0_classification"),
+            _ev(direction="toward_ai", confidence=0.78, severity="medium",
+                detector="frequency", finding="fft_spectral_anomaly"),
+            _ev(direction="neutral", confidence=0.65, severity="medium",
+                detector="jpeg_forensics", finding="double_compression_detected"),
+            _ev(direction="neutral", confidence=0.50, severity="medium",
+                detector="ela", finding="error_level_hotspots"),
+        ]
+        report = aggregate(evidence)
+        assert report.ai_likelihood >= 65
+        assert report.verdict == "likely_ai_generated"
+
+    def test_soft_scene_variance_does_not_force_edited(self):
+        """Uncorroborated soft lighting/noise variance should not mark authentic photos edited."""
+        evidence = [
+            _ev(direction="toward_real", confidence=0.90, severity="high",
+                detector="metadata", finding="camera_identified"),
+            _ev(direction="toward_real", confidence=0.75, severity="medium",
+                detector="ai_model", finding="efficientnet_b0_classification"),
+            _ev(direction="neutral", confidence=0.58, severity="medium",
+                detector="noise_residual", finding="noise_spatial_inconsistency"),
+            _ev(direction="neutral", confidence=0.50, severity="medium",
+                detector="lighting", finding="inconsistent_regional_contrast"),
+        ]
+        report = aggregate(evidence)
+        assert report.verdict == "likely_authentic"
+
     def test_low_confidence_yields_inconclusive(self):
         """Even with AI-leaning evidence, very low confidence should be inconclusive."""
         evidence = [

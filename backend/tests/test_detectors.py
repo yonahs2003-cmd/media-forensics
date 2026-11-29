@@ -565,6 +565,33 @@ class TestJPEGForensicsDetector:
         assert len(result) >= 1
         assert all(isinstance(e, Evidence) for e in result)
 
+    def test_single_vs_upward_double_compression(self):
+        # Single Q=80 JPEG must stay consistent without duplicate editing_software
+        yy, xx = np.mgrid[0:256, 0:256]
+        rng = np.random.default_rng(11)
+        base = (
+            128 + 60 * np.sin(xx / 18.0) * np.cos(yy / 22.0) + rng.normal(0, 8, (256, 256))
+        ).clip(0, 255).astype(np.uint8)
+        arr = np.stack([base, base, base], axis=-1)
+        single_path = _tmp("_single_q80.jpg")
+        Image.fromarray(arr, mode="RGB").save(single_path, quality=80)
+        single_res = self.detector.analyze(single_path)
+        single_findings = [e.finding for e in single_res]
+        assert "single_compression_consistent" in single_findings
+        assert "double_compression_detected" not in single_findings
+        assert "editing_software" not in single_findings
+
+        # Upward re-save Q=60 -> Q=90 should trigger double_compression_detected only
+        q60_path = _tmp("_q60_first.jpg")
+        q90_path = _tmp("_q60_to_q90.jpg")
+        Image.fromarray(arr, mode="RGB").save(q60_path, quality=60)
+        with Image.open(q60_path) as im60:
+            im60.save(q90_path, quality=90)
+        dbl_res = self.detector.analyze(q90_path)
+        dbl_findings = [e.finding for e in dbl_res]
+        assert "double_compression_detected" in dbl_findings
+        assert "editing_software" not in dbl_findings
+
 
 class TestCopyMoveDetector:
     def setup_method(self):

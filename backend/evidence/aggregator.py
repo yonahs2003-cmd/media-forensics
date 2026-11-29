@@ -46,19 +46,30 @@ DETECTOR_RELIABILITY = {
 
 _SEVERITY_WEIGHT = {"low": 0.3, "medium": 0.6, "high": 1.0}
 
-# Findings that specifically indicate editing (as opposed to AI generation)
-_EDITING_FINDINGS = {
+# Structural/metadata findings strongly indicative of intentional manipulation
+_HARD_TAMPER_FINDINGS = {
     "editing_software",
-    "error_level_hotspots",
     "copy_move_detected",
     "clone_editing_detected",
-    "double_compression_detected",
-    "resaved_with_different_quality",
-    "inconsistent_regional_contrast",
     "face_boundary_discontinuity",
     "splicing_detected",
+}
+
+# Compression-history findings reliably tied to re-encoding in an editor
+_STRONG_EDIT_FINDINGS = {
+    "double_compression_detected",
+    "resaved_with_different_quality",
+}
+
+# Soft regional variance cues that can occur naturally under complex scene lighting/bokeh
+_SOFT_EDITING_FINDINGS = {
+    "error_level_hotspots",
+    "inconsistent_regional_contrast",
     "noise_spatial_inconsistency",
 }
+
+# Findings that specifically indicate editing (as opposed to AI generation)
+_EDITING_FINDINGS = _HARD_TAMPER_FINDINGS | _STRONG_EDIT_FINDINGS | _SOFT_EDITING_FINDINGS
 
 
 @dataclass
@@ -170,17 +181,41 @@ def aggregate(all_evidence: list[Evidence]) -> ForensicReport:
     confidence = 100.0 * evidence_mass * (0.5 + 0.5 * avg_reliability)
     confidence = max(0.0, min(100.0, confidence))
 
-    # --- Three-way verdict ---
+    has_hard_tamper = any(
+        e.finding in _HARD_TAMPER_FINDINGS and e.confidence >= 0.45
+        for e in all_evidence
+    )
+    has_strong_compression_edit = any(
+        e.finding in _STRONG_EDIT_FINDINGS and e.confidence >= 0.45
+        for e in all_evidence
+    )
+    has_high_ela = any(
+        e.finding == "error_level_hotspots"
+        and (e.severity == "high" or e.confidence >= 0.70)
+        for e in all_evidence
+    )
+
+    significant_editing = editing_likelihood >= 25 and (
+        has_hard_tamper
+        or has_strong_compression_edit
+        or has_high_ela
+        or editing_likelihood >= 45
+    )
+
+    # --- Confidence-gated hierarchical verdict arbitration ---
     if confidence < 22:
         verdict: Verdict = "inconclusive"
-    elif ai_likelihood >= 55 and editing_likelihood < 25:
+    elif ai_likelihood >= 65 and not has_hard_tamper:
+        # Dominant synthetic generation cues take precedence over channel/re-encoding noise
+        verdict = "likely_ai_generated"
+    elif ai_likelihood >= 55 and not significant_editing:
         # Strong AI signal with no significant editing → AI generated
         verdict = "likely_ai_generated"
-    elif ai_likelihood <= 45 and editing_likelihood < 25:
+    elif ai_likelihood <= 45 and not significant_editing:
         # Low AI signal with no significant editing → authentic camera photo
         verdict = "likely_authentic"
-    elif editing_likelihood >= 25:
-        # Significant editing detected regardless of AI score
+    elif significant_editing:
+        # Verified editing signals with non-dominant synthetic score → edited
         verdict = "likely_edited"
     elif ai_likelihood > 50:
         # Mild AI lean (50-55) without editing → lean AI

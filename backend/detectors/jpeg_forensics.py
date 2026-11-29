@@ -38,6 +38,18 @@ from logger import get_logger
 log = get_logger("jpeg_forensics")
 
 
+# ISO/IEC 10918-1 JPEG zig-zag scan order mapping DQT stream index -> 8x8 raster index
+_JPEG_ZIGZAG_ORDER = [
+     0,  1,  8, 16,  9,  2,  3, 10,
+    17, 24, 32, 25, 18, 11,  4,  5,
+    12, 19, 26, 33, 40, 48, 41, 34,
+    27, 20, 13,  6,  7, 14, 21, 28,
+    35, 42, 49, 56, 57, 50, 43, 36,
+    29, 22, 15, 23, 30, 37, 44, 51,
+    58, 59, 52, 45, 38, 31, 39, 46,
+    53, 60, 61, 54, 47, 55, 62, 63,
+]
+
 # Standard IJG/libjpeg luminance quantization table (quality 50 baseline)
 _IJG_LUMINANCE_Q50 = np.array([
     16, 11, 10, 16, 24, 40, 51, 61,
@@ -156,7 +168,10 @@ def _extract_qtables_raw(filepath: str) -> list[np.ndarray]:
                         )
                         seg_pos += 128
 
-                    tables.append(table)
+                    unzig = np.empty(64, dtype=np.float64)
+                    for zi, raster_idx in enumerate(_JPEG_ZIGZAG_ORDER):
+                        unzig[raster_idx] = table[zi]
+                    tables.append(unzig)
 
                 pos += length
 
@@ -283,6 +298,65 @@ def _dct_histogram_periodicity(gray: np.ndarray, block: int = 8, coeff_idx: int 
         "n_blocks": len(coefficients),
         "secondary_peaks": secondary_peaks[:5],  # top 5 peaks
         "histogram_std": round(float(hist_norm.std()), 6),
+    }
+
+
+def _dct_header_monotonicity(
+    gray: np.ndarray,
+    lum_table: np.ndarray,
+    block: int = 8,
+) -> dict:
+    """
+    Detect double JPEG compression via header-normalized DCT monotonicity.
+
+    On a single-compressed JPEG, normalizing decompressed 8x8 DCT coefficients
+    by the image's own header quantization step q[r, c] restores integer bins
+    whose magnitude histogram decays monotonically. Prior coarser compression
+    followed by finer re-encoding introduces periodic attenuated bins and sharp
+    positive histogram reversals.
+    """
+    h, w = gray.shape
+    h = h - (h % block)
+    w = w - (w % block)
+    if h < block or w < block or len(lum_table) < 64:
+        return {"reversal_score": 0.0, "max_reversal": 0.0, "n_blocks": 0, "coeff_scores": {}}
+
+    qmat = lum_table.reshape(block, block)
+    gray_f = gray[:h, :w].astype(np.float32) - 128.0
+    blocks = (
+        gray_f.reshape(h // block, block, w // block, block)
+        .transpose(0, 2, 1, 3)
+        .reshape(-1, block, block)
+    )
+    if len(blocks) < 100:
+        return {"reversal_score": 0.0, "max_reversal": 0.0, "n_blocks": len(blocks), "coeff_scores": {}}
+
+    stride = max(1, len(blocks) // 2500)
+    sample_blocks = blocks[::stride][:2500]
+    dcts = np.array([cv2.dct(b) for b in sample_blocks], dtype=np.float64)
+
+    coeff_scores = {}
+    for r, c in [(0, 1), (1, 0), (1, 1), (0, 2), (2, 0), (0, 3), (1, 2)]:
+        q = float(qmat[r, c])
+        if q < 2.0:
+            continue
+        qvals = np.round(dcts[:, r, c] / q).astype(int)
+        pos_hist = np.array([np.sum(np.abs(qvals) == k) for k in range(1, 13)], dtype=np.float64)
+        if pos_hist[:4].sum() < 20:
+            continue
+        reversals = np.maximum(0.0, np.diff(pos_hist))
+        score = float(np.sum(reversals) / (pos_hist.sum() + 1e-6))
+        coeff_scores[f"({r},{c})"] = round(score, 4)
+
+    if not coeff_scores:
+        return {"reversal_score": 0.0, "max_reversal": 0.0, "n_blocks": len(sample_blocks), "coeff_scores": {}}
+
+    vals = list(coeff_scores.values())
+    return {
+        "reversal_score": round(float(np.mean(vals)), 4),
+        "max_reversal": round(float(max(vals)), 4),
+        "n_blocks": len(sample_blocks),
+        "coeff_scores": coeff_scores,
     }
 
 
@@ -446,55 +520,64 @@ class JPEGForensicsDetector(Detector):
                 scale = max_dim / max(h, w)
                 img = cv2.resize(img, (int(w * scale), int(h * scale)))
 
-            # Test multiple DCT coefficient positions for robustness
-            periodicities = []
-            for coeff_idx in [1, 2, 8, 9]:  # Low-frequency AC coefficients
-                result = _dct_histogram_periodicity(img, coeff_idx=coeff_idx)
-                periodicities.append(result)
+            # Use header-calibrated DCT monotonicity when DQT is present to avoid
+            # false double-compression positives on single-compressed JPEGs.
+            if qtables:
+                mono = _dct_header_monotonicity(img, qtables[0])
+                max_metric = mono["max_reversal"]
+                avg_metric = mono["reversal_score"]
+                is_double = max_metric > 0.35 and avg_metric > 0.22
+                metric_details = {
+                    "method": "header_normalized_monotonicity",
+                    "max_reversal": max_metric,
+                    "avg_reversal": avg_metric,
+                    "coeff_scores": mono["coeff_scores"],
+                    "n_blocks": mono["n_blocks"],
+                }
+            else:
+                periodicities = [
+                    _dct_histogram_periodicity(img, coeff_idx=coeff_idx)
+                    for coeff_idx in [1, 2, 8, 9]
+                ]
+                avg_metric = float(np.mean([p["periodicity_score"] for p in periodicities]))
+                max_metric = float(max(p["periodicity_score"] for p in periodicities))
+                is_double = max_metric > 0.40 and avg_metric > 0.30
+                metric_details = {
+                    "method": "raw_histogram_periodicity",
+                    "max_periodicity": round(max_metric, 4),
+                    "avg_periodicity": round(avg_metric, 4),
+                    "coefficient_results": periodicities,
+                }
 
-            # Average periodicity score across tested coefficients
-            avg_periodicity = float(np.mean([p["periodicity_score"] for p in periodicities]))
-            max_periodicity = float(max(p["periodicity_score"] for p in periodicities))
-
-            if max_periodicity > 0.15:
-                # Strong periodic signature → double compression likely
-                dc_confidence = min(0.75, 0.40 + max_periodicity * 0.8)
+            if is_double:
+                dc_confidence = min(0.75, 0.42 + max_metric * 0.40)
                 evidence.append(Evidence(
                     detector=self.name,
                     finding="double_compression_detected",
                     description=(
-                        f"DCT coefficient histogram shows periodic artifacts "
-                        f"(max periodicity score: {max_periodicity:.3f}, "
-                        f"avg: {avg_periodicity:.3f}). This is a characteristic signature "
-                        f"of double JPEG compression — the image was likely saved as JPEG, "
-                        f"edited or processed, and saved as JPEG again. This is a common "
-                        f"indicator of image manipulation."
+                        f"Header-normalized DCT coefficient histograms show non-monotonic "
+                        f"comb artifacts (max score: {max_metric:.3f}, avg: {avg_metric:.3f}). "
+                        f"This is consistent with double JPEG compression after prior editing "
+                        f"or re-saving at a different quantization factor."
                     ),
-                    severity="medium" if max_periodicity > 0.25 else "low",
+                    severity="medium" if max_metric > 0.50 else "low",
                     confidence=round(dc_confidence, 2),
                     direction="neutral",  # double compression = editing evidence, not AI
-                    details={
-                        "max_periodicity": round(max_periodicity, 4),
-                        "avg_periodicity": round(avg_periodicity, 4),
-                        "coefficient_results": periodicities,
-                    },
+                    details=metric_details,
                 ))
             else:
                 evidence.append(Evidence(
                     detector=self.name,
                     finding="single_compression_consistent",
                     description=(
-                        f"DCT coefficient histograms show no significant periodic artifacts "
-                        f"(max periodicity: {max_periodicity:.3f}). Consistent with single "
-                        f"JPEG compression — no evidence of re-saving detected."
+                        f"Quantized DCT coefficient histograms decay monotonically with the "
+                        f"header table (max anomaly: {max_metric:.3f}). Consistent with single "
+                        f"JPEG compression — no evidence of editor re-saving detected."
                     ),
                     severity="low",
                     confidence=0.45,
                     direction="neutral",
-                    details={
-                        "max_periodicity": round(max_periodicity, 4),
-                        "avg_periodicity": round(avg_periodicity, 4),
-                    },
+                    details=metric_details,
                 ))
 
             # ── Step 3: Block artifact grid analysis ──
@@ -516,21 +599,5 @@ class JPEGForensicsDetector(Detector):
                     direction="neutral",
                     details=grid_result,
                 ))
-
-        # If we found double compression, add it to editing findings
-        dc_findings = [e for e in evidence if e.finding == "double_compression_detected"]
-        if dc_findings:
-            evidence.append(Evidence(
-                detector=self.name,
-                finding="editing_software",
-                description=(
-                    "Double JPEG compression signature detected — this image has been "
-                    "through at least two rounds of JPEG encoding, which typically occurs "
-                    "when an image is opened in an editor and re-saved."
-                ),
-                severity="medium",
-                confidence=dc_findings[0].confidence,
-                direction="neutral",
-            ))
 
         return evidence
