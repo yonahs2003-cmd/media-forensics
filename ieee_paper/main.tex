@@ -13,10 +13,9 @@
 \usepackage{url}
 \usepackage{array}
 
-% Draft 1 working title; final Title, Abstract, and Conclusion scheduled for Draft 2.
-\title{Context-Aware Multi-Modal Evidence Fusion Framework for Explainable Synthetic and Manipulated Media Forensics}
+\title{Context-Aware Multi-Modal Evidence Fusion for Explainable Synthetic and Manipulated Media Forensics}
 
-\author{\IEEEauthorblockN{Michael Antony Yonahs}
+\author{\IEEEauthorblockN{Michael Antony Yonahs S}
 \IEEEauthorblockA{\textit{Department of Computer Science} \\
 \textit{CHRIST (Deemed to be University)}\\
 yonahs2003@gmail.com \\
@@ -27,7 +26,13 @@ yonahs2003@gmail.com \\
 
 \maketitle
 
-% [Scheduled for Draft 2 per submission guidelines: Abstract]
+\begin{abstract}
+Single-backbone image forensics classifiers struggle to generalize across modern diffusion generators, degrade under lossy social-network compression, and collapse probability and uncertainty into unexplainable binary scores. This paper presents a context-aware multi-modal evidence fusion platform that coordinates eleven heterogeneous forensic detectors across physical sensor pattern noise (PRNU), 2D-FFT spectral ratios, JPEG quantization and Error Level Analysis, block-DCT copy-move cloning, spatial noise residuals, YuNet facial biometrics, perceptual hashing, metadata inspection, and a native-patch EfficientNet-B0 classifier equipped with Grad-CAM attribution on a $4 \times 4$ spatial reticle. Rather than trusting any single detector, an evidence aggregator separates AI likelihood, editing likelihood, and epistemic confidence across four explicit decision regimes (\texttt{likely\_ai\_generated}, \texttt{likely\_authentic}, \texttt{likely\_edited}, and \texttt{inconclusive}) while attenuating camera-physics weights under screenshot and messaging-app transmission profiles. Evaluated over $N=500$ held-out MultiGen and HighRes images, the system achieves 92.80\% overall accuracy, 93.85\% precision, and 0.970 ROC-AUC (94.00\% accuracy on HighRes), while maintaining 93.3\%--96.7\% accuracy on the continuous AI likelihood axis down to JPEG quality factor 30 at 657.6\,ms serial CPU latency.
+\end{abstract}
+
+\begin{IEEEkeywords}
+Digital image forensics, synthetic media detection, multi-modal evidence fusion, sensor pattern noise, Grad-CAM, compression robustness.
+\end{IEEEkeywords}
 
 \section{Introduction}
 
@@ -368,7 +373,11 @@ Fig.~\ref{fig:latency} reports per-detector CPU execution latencies measured acr
 \label{fig:latency}
 \end{figure}
 
-% [Scheduled for Draft 2 per submission guidelines: Conclusion and Future Work]
+\section{Conclusion and Future Scope}
+
+This study designed and evaluated a context-aware multi-modal forensic verification engine that separates generative origin probability, local editing intensity, and epistemic confidence across eleven complementary detectors. Experimental validation on $N=500$ held-out samples spanning five modern diffusion generators and real camera photographs demonstrates that multi-modal fusion reaches the highest precision among tested baselines (93.85\%, 0.970 ROC-AUC) while providing interpretable $4 \times 4$ Grad-CAM spatial reticles and atomic evidence trails. Ablation testing confirms that epistemic confidence safeguards prevent unsupported decisions when strong visual cues disappear (routing 84.6\% of deep-learning-ablated cases to \texttt{inconclusive}), and channel-aware weight discounting improves $Q=60$ messaging-compressed accuracy on the fused $L_{\text{AI}}$ axis from 95.0\% to 96.7\% while sustaining 93.3\% accuracy at $Q=30$.
+
+Despite these gains, three measured limitations motivate continued engineering. First, single-pass JPEG re-encoding activates DCT periodicity and ELA hotspots ($L_{\text{Edit}} \ge 25\%$) that override strong generative likelihoods in the strict four-regime decision hierarchy, indicating that future fusion policies should gate editing overrides when synthetic likelihood exceeds 75\% without localized splicing cues. Second, aggressive 50\% spatial downscaling and $\sigma=1.5$ Gaussian blur erase fine sub-pixel synthesis statistics, lowering accuracy to 56.7\%--61.7\% across both standalone and fused pipelines. Third, concurrent CPU execution experiences intra-op thread contention with PyTorch on $256 \times 256$ inputs, and evaluation relied on the deterministic bilateral PRNU fallback rather than Daubechies-8 wavelet decomposition. Future scope will address learned Bayesian calibration of detector reliability weights on curated spliced-AI hybrid benchmarks, GPU-batched multi-scale inference, and extension of the evidence-fusion architecture to temporal video streams and synthetic speech forensics.
 
 \bibliographystyle{IEEEtran}
 \bibliography{references}
