@@ -305,6 +305,7 @@ def _dct_header_monotonicity(
     gray: np.ndarray,
     lum_table: np.ndarray,
     block: int = 8,
+    min_hist_sum: int = 20,
 ) -> dict:
     """
     Detect double JPEG compression via header-normalized DCT monotonicity.
@@ -342,7 +343,7 @@ def _dct_header_monotonicity(
             continue
         qvals = np.round(dcts[:, r, c] / q).astype(int)
         pos_hist = np.array([np.sum(np.abs(qvals) == k) for k in range(1, 13)], dtype=np.float64)
-        if pos_hist[:4].sum() < 20:
+        if pos_hist[:4].sum() < min_hist_sum:
             continue
         reversals = np.maximum(0.0, np.diff(pos_hist))
         score = float(np.sum(reversals) / (pos_hist.sum() + 1e-6))
@@ -357,6 +358,47 @@ def _dct_header_monotonicity(
         "max_reversal": round(float(max(vals)), 4),
         "n_blocks": len(sample_blocks),
         "coeff_scores": coeff_scores,
+    }
+
+
+def _dct_spatial_splice_divergence(gray: np.ndarray, lum_table: np.ndarray) -> dict:
+    """
+    Detect localized JPEG splicing via spatial quadrant DCT monotonicity spread.
+
+    Uniform recompression affects all quadrants similarly, whereas pasting a
+    region with a prior distinct compression history creates strong divergence
+    between tampered and untouched ROIs even when whole-image ELA is blind.
+    """
+    h, w = gray.shape
+    if min(h, w) < 192 or len(lum_table) < 64:
+        return {"is_spliced": False, "q_max": 0.0, "q_spread": 0.0, "roi_scores": []}
+
+    rois = [
+        gray[0 : h // 2, 0 : w // 2],
+        gray[0 : h // 2, w // 2 : w],
+        gray[h // 2 : h, 0 : w // 2],
+        gray[h // 2 : h, w // 2 : w],
+        gray[h // 4 : 3 * h // 4, w // 4 : 3 * w // 4],
+    ]
+    roi_scores = []
+    for roi in rois:
+        res = _dct_header_monotonicity(roi, lum_table, min_hist_sum=20)
+        if res["coeff_scores"]:
+            roi_scores.append(res["max_reversal"])
+
+    if len(roi_scores) < 4:
+        return {"is_spliced": False, "q_max": 0.0, "q_spread": 0.0, "roi_scores": roi_scores}
+
+    q_max = float(max(roi_scores))
+    q_min = float(min(roi_scores))
+    q_spread = q_max - q_min
+    is_spliced = q_max > 0.45 and q_spread > 0.28
+    return {
+        "is_spliced": bool(is_spliced),
+        "q_max": round(q_max, 4),
+        "q_min": round(q_min, 4),
+        "q_spread": round(q_spread, 4),
+        "roi_scores": roi_scores,
     }
 
 
@@ -579,6 +621,25 @@ class JPEGForensicsDetector(Detector):
                     direction="neutral",
                     details=metric_details,
                 ))
+
+                if qtables:
+                    splice = _dct_spatial_splice_divergence(img, qtables[0])
+                    if splice["is_spliced"]:
+                        sp_conf = round(min(0.80, 0.48 + splice["q_spread"] * 0.45), 2)
+                        evidence.append(Evidence(
+                            detector=self.name,
+                            finding="splicing_detected",
+                            description=(
+                                f"Spatial quadrant DCT monotonicity divergence detected "
+                                f"(max={splice['q_max']:.3f}, spread={splice['q_spread']:.3f}). "
+                                "Heterogeneous quantization comb signatures across image regions "
+                                "indicate localized composite splicing."
+                            ),
+                            severity="high",
+                            confidence=sp_conf,
+                            direction="neutral",
+                            details=splice,
+                        ))
 
             # ── Step 3: Block artifact grid analysis ──
             grid_result = _detect_block_artifact_grid(img)

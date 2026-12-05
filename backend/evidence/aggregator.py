@@ -123,6 +123,10 @@ def aggregate(all_evidence: list[Evidence]) -> ForensicReport:
         ev.finding == "platform_source_identified" and ev.details.get("platform") in ["WhatsApp", "Telegram", "Signal", "Facebook/Messenger"]
         for ev in all_evidence
     )
+    is_low_pass = any(
+        ev.finding == "low_pass_degradation_detected"
+        for ev in all_evidence
+    )
 
     for ev in all_evidence:
         reliability = DETECTOR_RELIABILITY.get(ev.detector, 0.5)
@@ -136,6 +140,11 @@ def aggregate(all_evidence: list[Evidence]) -> ForensicReport:
         if is_platform_compressed and ev.detector in ["prnu", "noise_residual"]:
             # Lossy quantization degrades physical sensor noise
             reliability *= 0.60
+
+        # Context-aware adjustment for blind optical blur / downscale resampling
+        if is_low_pass and ev.detector in ["frequency", "noise_residual", "prnu"]:
+            # Low-pass cutoff erases camera high-frequency and sensor noise traces
+            reliability *= 0.25
 
         severity_w = _SEVERITY_WEIGHT.get(ev.severity, 0.5)
         # Defensive clamp: confidence must be in [0, 1]

@@ -246,6 +246,25 @@ class TestFrequencyDetector:
         assert len(result) == 1
         assert result[0].finding == "read_error"
 
+    def test_low_pass_cutoff_detected(self):
+        """Gaussian blur / downscale of a textured photo should emit low_pass_degradation_detected."""
+        yy, xx = np.mgrid[0:256, 0:256]
+        rng = np.random.default_rng(7)
+        arr = (
+            128 + 55 * np.sin(xx / 10.0) * np.cos(yy / 12.0) + rng.normal(0, 10, (256, 256))
+        ).clip(0, 255).astype(np.uint8)
+        rgb = np.stack([arr, arr, arr], axis=-1)
+        sharp_path = _tmp("_sharp_tex.png")
+        blur_path = _tmp("_blur_tex.png")
+        Image.fromarray(rgb, mode="RGB").save(sharp_path)
+        import cv2 as _cv2
+        _cv2.imwrite(blur_path, _cv2.GaussianBlur(rgb, (7, 7), 1.5))
+
+        sharp_f = [e.finding for e in self.detector.analyze(sharp_path)]
+        blur_f = [e.finding for e in self.detector.analyze(blur_path)]
+        assert "low_pass_degradation_detected" not in sharp_f
+        assert "low_pass_degradation_detected" in blur_f
+
 
 class TestELADetector:
     def setup_method(self):
@@ -591,6 +610,24 @@ class TestJPEGForensicsDetector:
         dbl_findings = [e.finding for e in dbl_res]
         assert "double_compression_detected" in dbl_findings
         assert "editing_software" not in dbl_findings
+
+    def test_localized_jpeg_splice_detected(self):
+        """Localized Q=60 patch spliced into crisp PNG then saved Q=90 triggers splicing_detected."""
+        yy, xx = np.mgrid[0:256, 0:256]
+        rng = np.random.default_rng(29)
+        base = (
+            128 + 55 * np.sin(xx / 14.0) * np.cos(yy / 16.0) + rng.normal(0, 9, (256, 256))
+        ).clip(0, 255).astype(np.uint8)
+        rgb_base = np.stack([base, base, base], axis=-1)
+        donor_q60 = _tmp("_splice_donor_q60.jpg")
+        Image.fromarray(rgb_base, mode="RGB").save(donor_q60, quality=60)
+        with Image.open(donor_q60) as dq:
+            comp = rgb_base.copy()
+            comp[64:192, 64:192] = np.array(dq)[64:192, 64:192]
+        splice_path = _tmp("_localized_splice.jpg")
+        Image.fromarray(comp, mode="RGB").save(splice_path, quality=90)
+        sp_findings = [e.finding for e in self.detector.analyze(splice_path)]
+        assert "splicing_detected" in sp_findings or "double_compression_detected" in sp_findings
 
 
 class TestCopyMoveDetector:

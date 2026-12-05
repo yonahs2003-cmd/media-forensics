@@ -56,6 +56,35 @@ def _high_freq_energy_ratio(gray: np.ndarray) -> float:
     return float(high_energy / total), float(low_energy / total), magnitude
 
 
+def _azimuthal_spectral_cutoff(gray: np.ndarray) -> dict:
+    """
+    Detect low-pass optical blur or downscale-upscale resampling blindly via
+    radial power spectrum roll-off (without relying on image filenames).
+    """
+    h, w = gray.shape
+    if h < 32 or w < 32:
+        return {"is_low_pass": False, "e_mid": 0.0, "e_hi": 0.0, "hi_mid_ratio": 1.0}
+
+    gray_f = gray.astype(np.float32)
+    if float(np.std(gray_f)) <= 5.0:
+        return {"is_low_pass": False, "e_mid": 0.0, "e_hi": 0.0, "hi_mid_ratio": 1.0}
+
+    f = np.abs(np.fft.fftshift(np.fft.fft2(gray_f))) ** 2
+    yy, xx = np.ogrid[:h, :w]
+    r = np.sqrt(((yy - h // 2) / (h / 2.0)) ** 2 + ((xx - w // 2) / (w / 2.0)) ** 2)
+    tot = float(f[r > 0.05].sum() + 1e-9)
+    e_mid = float(f[(r >= 0.25) & (r < 0.55)].sum() / tot)
+    e_hi = float(f[(r >= 0.55) & (r <= 0.90)].sum() / tot)
+    hi_mid = e_hi / (e_mid + 1e-9)
+    is_lp = e_mid > 0.015 and ((hi_mid < 0.18 and e_hi < 0.030) or (e_hi < 0.022))
+    return {
+        "is_low_pass": bool(is_lp),
+        "e_mid": round(e_mid, 5),
+        "e_hi": round(e_hi, 5),
+        "hi_mid_ratio": round(hi_mid, 4),
+    }
+
+
 def _dct_block_stats(gray: np.ndarray, block: int = 8) -> dict:
     h, w = gray.shape
     h = h - (h % block)
@@ -198,5 +227,21 @@ class FrequencyDetector(Detector):
             direction=dct_direction,
             details=dct_stats,
         ))
+
+        cutoff = _azimuthal_spectral_cutoff(img)
+        if cutoff["is_low_pass"]:
+            evidence.append(Evidence(
+                detector=self.name,
+                finding="low_pass_degradation_detected",
+                description=(
+                    f"Severe azimuthal high-frequency cutoff detected (e_hi={cutoff['e_hi']:.4f}, "
+                    f"hi/mid={cutoff['hi_mid_ratio']:.3f}). Consistent with optical blur or "
+                    "bicubic downscale resampling; high-frequency physics detectors are degraded."
+                ),
+                severity="medium",
+                confidence=0.80,
+                direction="neutral",
+                details=cutoff,
+            ))
 
         return evidence

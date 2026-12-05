@@ -109,6 +109,24 @@ class TestAggregator:
         report = aggregate(evidence)
         assert report.verdict == "likely_authentic"
 
+    def test_low_pass_attenuates_physics(self):
+        """Optical low-pass flag should attenuate high-frequency physics override."""
+        evidence = [
+            _ev(direction="toward_real", confidence=0.88, severity="high",
+                detector="ai_model", finding="efficientnet_b0_classification"),
+            _ev(direction="toward_ai", confidence=0.70, severity="medium",
+                detector="prnu", finding="prnu_absence"),
+            _ev(direction="toward_ai", confidence=0.65, severity="medium",
+                detector="noise_residual", finding="noise_residual_statistics"),
+            _ev(direction="toward_ai", confidence=0.60, severity="medium",
+                detector="frequency", finding="high_frequency_energy_ratio"),
+            _ev(direction="neutral", confidence=0.80, severity="medium",
+                detector="frequency", finding="low_pass_degradation_detected"),
+        ]
+        report = aggregate(evidence)
+        assert report.verdict == "likely_authentic"
+        assert report.ai_likelihood < 45
+
     def test_low_confidence_yields_inconclusive(self):
         """Even with AI-leaning evidence, very low confidence should be inconclusive."""
         evidence = [
