@@ -1,31 +1,30 @@
 """
-Phase 6 — PRNU / Sensor Fingerprinting.
+Phase 6 — PRNU / Sensor Fingerprinting & Bayer Chromatic-Luminance Coupling.
 
 Photo Response Non-Uniformity (PRNU) is a unique noise fingerprint inherent
-to each camera sensor due to manufacturing imperfections in the silicon wafer.
-This is one of the strongest forensic signals available because:
+to each camera sensor due to manufacturing imperfections in the silicon wafer,
+and physical Bayer Color Filter Array (CFA) optics impose strong inter-channel
+coupling alongside ISP chrominance noise suppression:
 
-  - Real camera photos ALWAYS contain PRNU (it's a physical property)
-  - AI-generated images NEVER contain genuine PRNU
-  - Tampered regions have disrupted/missing PRNU patterns
-  - Same PRNU pattern = same camera (provenance linking)
-
-PRNU is multiplicative: the noise scales with scene brightness.
-   I = I_0 * (1 + K) + Theta
-where I_0 is the ideal image, K is the PRNU factor, Theta is random noise.
+  I = I_0 * (1 + K) + Theta
 
 Extraction pipeline:
-  1. Denoise image with wavelet filter (or bilateral fallback)
-  2. Residual W = I - denoised(I)
-  3. Normalize by brightness: W_norm = W / max(I, epsilon) to isolate
-     the multiplicative component
-  4. Analyze W_norm for PRNU characteristics
+  1. Compute spatially adaptive Mihcak multi-window Wiener residual W = I - Wiener(I)
+     with Chen et al. row/column zero-mean normalization (robust across CPU platforms
+     without PyWavelets bilateral energy explosion)
+  2. Mask flat low-gradient midtones and normalize by brightness: W_norm = W / max(I, 15.0)
+  3. Analyze W_norm for PRNU energy, directional autocorrelation, brightness correlation,
+     spectral flatness, and regional energy consistency
+  4. Analyze cross-channel RGB Bayer residual correlation (R-G, CFA difference-to-luma)
+     and YCbCr chromatic-to-luminance residual ratio (chroma_y)
+  5. Match compact 64x64 PRNU fingerprint against persisted camera registry
 
 Evidence produced (not verdicts):
-  - prnu_presence: overall PRNU strength and presence assessment
+  - prnu_presence: overall PRNU strength and spatial structure assessment
   - prnu_brightness_correlation: multiplicative noise model test
   - prnu_spectral_characteristics: power spectral density shape analysis
-  - prnu_regional_consistency: cross-region PRNU consistency
+  - prnu_regional_consistency: cross-region PRNU uniformity check
+  - prnu_bayer_channel_coupling: cross-channel Bayer CFA & chroma-luma coupling
   - prnu_camera_match: match against stored camera fingerprints (if any)
 """
 
@@ -33,34 +32,27 @@ from __future__ import annotations
 import hashlib
 import json
 import os
-import numpy as np
-import cv2
 from pathlib import Path
+
+import cv2
+import numpy as np
+from scipy import stats as sp_stats
 
 from .base import Detector, Evidence
 from logger import get_logger
 
 log = get_logger("prnu")
 
-# Optional: PyWavelets for wavelet-based denoising (much better PRNU extraction)
+# Optional: PyWavelets kept for reference helpers; primary extraction uses
+# deterministic zero-dependency Mihcak multi-window Wiener filtering.
 _HAS_PYWT = True
 try:
     import pywt
 except ImportError:
     _HAS_PYWT = False
-    log.warning(
-        "PyWavelets (pywt) not available — PRNU detector will use bilateral "
-        "filter fallback. Install with: pip install PyWavelets"
-    )
-
-# scipy is available per requirements.txt
-from scipy import signal as sp_signal
-from scipy import stats as sp_stats
 
 
 # ── PRNU Fingerprint Registry ──────────────────────────────────────────
-# In-memory store of extracted PRNU fingerprints for cross-image matching.
-# In production this would be a database; here it persists per-process.
 
 _FINGERPRINT_REGISTRY: dict[str, dict] = {}
 _REGISTRY_FILE = Path(__file__).parent.parent / "models" / "prnu_registry.json"
@@ -89,263 +81,198 @@ def _save_registry():
         log.warning(f"Could not save PRNU registry: {e}")
 
 
-# Load on module import
 _load_registry()
 
 
-# ── Denoising ───────────────────────────────────────────────────────────
+# ── Denoising & Mask Helpers ────────────────────────────────────────────
+
+def _safe_corr(a: np.ndarray, b: np.ndarray) -> float:
+    """Variance-guarded Pearson correlation returning 0.0 on degenerate inputs."""
+    af, bf = a.ravel(), b.ravel()
+    if len(af) < 30:
+        return 0.0
+    sa, sb = float(np.std(af)), float(np.std(bf))
+    if sa < 1e-12 or sb < 1e-12:
+        return 0.0
+    val = float(np.corrcoef(af, bf)[0, 1])
+    return 0.0 if np.isnan(val) else val
+
 
 def _wavelet_denoise(gray: np.ndarray, wavelet: str = "db8", level: int = 4) -> np.ndarray:
-    """
-    Wavelet-based denoising using BayesShrink-style soft thresholding.
-
-    This is the gold standard for PRNU extraction because wavelets preserve
-    edges while removing the high-frequency sensor noise we want to isolate.
-    """
-    # Ensure level doesn't exceed maximum for image size
+    """Wavelet BayesShrink denoising retained for environments with PyWavelets."""
     max_level = pywt.dwt_max_level(min(gray.shape), pywt.Wavelet(wavelet).dec_len)
     level = min(level, max_level)
     if level < 1:
-        # Image too small for wavelet denoising
         return cv2.bilateralFilter(gray.astype(np.float32), 5, 30, 30).astype(np.float64)
 
     coeffs = pywt.wavedec2(gray, wavelet, level=level)
-
-    # Estimate noise sigma from finest detail coefficients (HH subband)
-    detail_coeffs = coeffs[-1]  # (cH, cV, cD) tuple at finest level
-    # Use the diagonal (HH) subband for noise estimation — robust median estimator
-    hh = detail_coeffs[2]  # diagonal detail
-    sigma_noise = np.median(np.abs(hh)) / 0.6745  # MAD estimator
-
-    # Apply soft thresholding to all detail levels (keep approximation unchanged)
-    denoised_coeffs = [coeffs[0]]  # keep approximation
+    hh = coeffs[-1][2]
+    sigma_noise = np.median(np.abs(hh)) / 0.6745
+    denoised_coeffs = [coeffs[0]]
     for detail_level in coeffs[1:]:
         denoised_detail = []
         for subband in detail_level:
-            # BayesShrink threshold: T = sigma^2 / sigma_signal
             sigma_subband = max(np.std(subband), 1e-10)
             sigma_signal = max(np.sqrt(max(sigma_subband**2 - sigma_noise**2, 0)), 1e-10)
             threshold = sigma_noise**2 / sigma_signal
-            # Soft thresholding
-            denoised = np.sign(subband) * np.maximum(np.abs(subband) - threshold, 0)
-            denoised_detail.append(denoised)
+            denoised_detail.append(np.sign(subband) * np.maximum(np.abs(subband) - threshold, 0))
         denoised_coeffs.append(tuple(denoised_detail))
-
-    # Reconstruct
     denoised = pywt.waverec2(denoised_coeffs, wavelet)
-
-    # waverec2 may produce slightly different size due to padding
-    denoised = denoised[:gray.shape[0], :gray.shape[1]]
-    return denoised
+    return denoised[:gray.shape[0], :gray.shape[1]]
 
 
-def _bilateral_denoise(gray: np.ndarray) -> np.ndarray:
+def _mihcak_wiener_residual(channel: np.ndarray) -> np.ndarray:
     """
-    Bilateral filter fallback for PRNU extraction.
+    Extract spatially adaptive Mihcak multi-window Wiener noise residual with
+    Chen et al. zero-mean row/column normalization.
 
-    Less ideal than wavelets but still edge-preserving. Used when
-    PyWavelets is not installed.
+    Prevents scene-edge leakage into W while keeping physical PRNU energy scale
+    consistent without external PyWavelets C extensions.
     """
-    # Convert to float32 for bilateral filter
-    gray_f32 = gray.astype(np.float32)
-    # d=7, sigmaColor=30, sigmaSpace=30 — moderate denoising
-    denoised = cv2.bilateralFilter(gray_f32, 7, 30, 30)
-    return denoised.astype(np.float64)
+    ch = channel.astype(np.float64)
+    hh_kernel = np.array([[0.5, -0.5], [-0.5, 0.5]], dtype=np.float64)
+    hh = cv2.filter2D(ch, cv2.CV_64F, hh_kernel, borderType=cv2.BORDER_REFLECT)
+    sigma_n = max(float(np.median(np.abs(hh)) / 0.6745), 0.25)
+    nvar = sigma_n ** 2
 
+    v_min = np.full_like(ch, np.inf)
+    for w in (3, 5, 7):
+        mu = cv2.blur(ch, (w, w))
+        mu2 = cv2.blur(ch * ch, (w, w))
+        loc_v = np.maximum(0.0, mu2 - mu * mu - nvar)
+        v_min = np.minimum(v_min, loc_v)
 
-def _extract_prnu_residual(gray: np.ndarray) -> np.ndarray:
-    """
-    Extract the noise residual that contains the PRNU signal.
-
-    Returns the raw residual W = I - denoised(I).
-    """
-    gray_f64 = gray.astype(np.float64)
-
-    if _HAS_PYWT:
-        denoised = _wavelet_denoise(gray_f64)
-    else:
-        denoised = _bilateral_denoise(gray)
-
-    residual = gray_f64 - denoised
+    mu3 = cv2.blur(ch, (3, 3))
+    residual = (ch - mu3) * (nvar / (v_min + nvar + 1e-12))
+    residual = residual - np.mean(residual, axis=1, keepdims=True)
+    residual = residual - np.mean(residual, axis=0, keepdims=True)
     return residual
 
 
+def _extract_prnu_residual(gray: np.ndarray) -> np.ndarray:
+    """Extract zero-mean Mihcak Wiener PRNU residual W."""
+    return _mihcak_wiener_residual(gray)
+
+
+def _low_gradient_mask(
+    gray: np.ndarray,
+    percentile: float = 45.0,
+    min_lum: float = 15.0,
+    max_lum: float = 240.0,
+) -> np.ndarray:
+    """Return boolean mask of smooth midtone pixels free of hard texture edges."""
+    gray_f = gray.astype(np.float64)
+    gx = cv2.Sobel(gray_f, cv2.CV_64F, 1, 0, ksize=3)
+    gy = cv2.Sobel(gray_f, cv2.CV_64F, 0, 1, ksize=3)
+    gmag = np.sqrt(gx * gx + gy * gy)
+    valid = (gray_f >= min_lum) & (gray_f <= max_lum)
+    if np.sum(valid) < 50:
+        valid = np.ones_like(gray_f, dtype=bool)
+    thresh = float(np.percentile(gmag[valid], percentile))
+    mask = (gmag <= thresh) & valid
+    return mask if np.sum(mask) >= 50 else valid
+
+
 def _normalize_by_brightness(residual: np.ndarray, gray: np.ndarray) -> np.ndarray:
-    """
-    Normalize residual by scene brightness to isolate the multiplicative
-    PRNU component.
-
-    PRNU model: I = I_0 * (1 + K) + Theta
-    Therefore: W / I ≈ K (the PRNU factor) for bright enough pixels.
-
-    We avoid division by zero and ignore very dark pixels where the
-    multiplicative model breaks down.
-    """
-    gray_f64 = gray.astype(np.float64)
-    # Clamp brightness to avoid division by near-zero
-    brightness = np.maximum(gray_f64, 5.0)
-    normalized = residual / brightness
-    return normalized
+    """Normalize residual W by clamped brightness to isolate multiplicative K."""
+    brightness = np.maximum(gray.astype(np.float64), 15.0)
+    return residual / brightness
 
 
 # ── Analysis Functions ──────────────────────────────────────────────────
 
-def _analyze_prnu_presence(residual: np.ndarray, normalized: np.ndarray) -> dict:
-    """
-    Assess the overall PRNU signal strength and characteristics.
+def _analyze_prnu_presence(
+    residual: np.ndarray,
+    normalized: np.ndarray,
+    flat_mask: np.ndarray,
+) -> dict:
+    """Assess flat-region PRNU energy and directional lag-1 autocorrelation."""
+    flat_res = residual[flat_mask]
+    flat_norm = normalized[flat_mask]
+    prnu_energy = float(np.std(flat_norm))
+    ac_row = _safe_corr(residual[:, :-1], residual[:, 1:])
+    ac_col = _safe_corr(residual[:-1, :], residual[1:, :])
 
-    Real PRNU has:
-    - Moderate residual energy (not too low, not too high)
-    - Spatially structured patterns (not pure random noise)
-    - Consistent spectral characteristics
-    """
-    stats = {
-        "residual_std": float(np.std(residual)),
-        "residual_mean_abs": float(np.mean(np.abs(residual))),
-        "normalized_std": float(np.std(normalized)),
-        "normalized_mean_abs": float(np.mean(np.abs(normalized))),
+    return {
+        "residual_std": float(np.std(flat_res)),
+        "residual_mean_abs": float(np.mean(np.abs(flat_res))),
+        "normalized_std": prnu_energy,
+        "normalized_mean_abs": float(np.mean(np.abs(flat_norm))),
+        "prnu_energy": prnu_energy,
+        "spatial_autocorrelation": ac_row,
+        "vertical_autocorrelation": ac_col,
     }
 
-    # PRNU energy: standard deviation of the normalized residual
-    # Real sensors: typically 0.001 - 0.01 (normalized by brightness)
-    # AI images: typically < 0.0005 (very clean) or inconsistent
-    prnu_energy = stats["normalized_std"]
 
-    # Spatial autocorrelation at lag=1 (PRNU is spatially correlated, random noise isn't)
-    flat_norm = normalized.flatten()
-    if len(flat_norm) > 100:
-        # Row-wise autocorrelation (lag=1 pixel)
-        row_corr_values = []
-        for row in normalized:
-            if len(row) > 10 and np.std(row) > 1e-12:
-                c = np.corrcoef(row[:-1], row[1:])[0, 1]
-                if not np.isnan(c):
-                    row_corr_values.append(c)
-        spatial_autocorr = float(np.mean(row_corr_values)) if row_corr_values else 0.0
-    else:
-        spatial_autocorr = 0.0
-
-    stats["prnu_energy"] = float(prnu_energy)
-    stats["spatial_autocorrelation"] = spatial_autocorr
-
-    return stats
-
-
-def _analyze_brightness_correlation(residual: np.ndarray, gray: np.ndarray) -> dict:
-    """
-    Test if the noise residual correlates with scene brightness.
-
-    PRNU is multiplicative: brighter areas should have proportionally more noise.
-    This is a strong discriminator because:
-    - Real sensor noise: positive brightness-noise correlation
-    - AI images: no such correlation (noise pattern is independent of content)
-    - Heavily processed images: correlation may be weakened
-
-    Method: Pearson correlation between |residual| and brightness, computed
-    per-block to avoid content-dependent artifacts.
-    """
+def _analyze_brightness_correlation(
+    residual: np.ndarray,
+    gray: np.ndarray,
+    flat_mask: np.ndarray,
+) -> dict:
+    """Test multiplicative brightness-noise scaling inside low-gradient blocks."""
     h, w = gray.shape
     block_size = max(32, min(h, w) // 8)
-
     if h < block_size or w < block_size:
         return {"correlation": 0.0, "p_value": 1.0, "n_blocks": 0}
 
     block_brightness = []
     block_noise = []
+    min_pixels = int(block_size * block_size * 0.20)
 
     for r in range(0, h - block_size + 1, block_size):
         for c in range(0, w - block_size + 1, block_size):
-            block_img = gray[r:r+block_size, c:c+block_size].astype(np.float64)
-            block_res = residual[r:r+block_size, c:c+block_size]
-
-            mean_brightness = np.mean(block_img)
-            mean_noise = np.std(block_res)  # noise energy in this block
-
-            # Skip very dark or saturated blocks
-            if mean_brightness < 10 or mean_brightness > 245:
+            m = flat_mask[r:r + block_size, c:c + block_size]
+            if int(np.sum(m)) < min_pixels:
                 continue
+            b_mean = float(np.mean(gray[r:r + block_size, c:c + block_size][m]))
+            if b_mean < 12.0 or b_mean > 242.0:
+                continue
+            n_std = float(np.std(residual[r:r + block_size, c:c + block_size][m]))
+            block_brightness.append(b_mean)
+            block_noise.append(n_std)
 
-            block_brightness.append(mean_brightness)
-            block_noise.append(mean_noise)
-
-    if len(block_brightness) < 5:
+    if len(block_brightness) < 5 or np.std(block_brightness) < 1e-6 or np.std(block_noise) < 1e-10:
         return {"correlation": 0.0, "p_value": 1.0, "n_blocks": len(block_brightness)}
 
     corr, p_value = sp_stats.pearsonr(block_brightness, block_noise)
-
     return {
-        "correlation": float(corr),
-        "p_value": float(p_value),
+        "correlation": 0.0 if np.isnan(corr) else float(corr),
+        "p_value": 1.0 if np.isnan(p_value) else float(p_value),
         "n_blocks": len(block_brightness),
     }
 
 
 def _analyze_prnu_spectrum(normalized: np.ndarray) -> dict:
-    """
-    Analyze the power spectral density (PSD) of the PRNU residual.
-
-    Real PRNU has a characteristic spectrum:
-    - Relatively flat at low frequencies (sensor-level pattern)
-    - Gradual roll-off at high frequencies
-    - Not dominated by any single frequency (unlike structured AI artifacts)
-
-    AI noise tends to have:
-    - Very different spectral shape (peaked, structured, or too flat)
-    - Periodic patterns from generation process
-    """
+    """Analyze radial PSD flatness (Wiener entropy), rolloff, and peak ratio."""
     h, w = normalized.shape
     if h < 32 or w < 32:
         return {"spectral_flatness": 0.0, "spectral_rolloff": 0.0, "peak_ratio": 0.0}
 
-    # Compute 2D FFT and radial power spectrum
-    fft = np.fft.fft2(normalized)
-    psd = np.abs(fft) ** 2
-
-    # Shift zero-frequency to center
-    psd_shifted = np.fft.fftshift(psd)
-
-    # Compute radial average (azimuthal integration)
+    psd_shifted = np.fft.fftshift(np.abs(np.fft.fft2(normalized)) ** 2)
     cy, cx = h // 2, w // 2
     max_radius = min(cy, cx)
-    radial_psd = np.zeros(max_radius)
-    counts = np.zeros(max_radius)
-
     y_idx, x_idx = np.ogrid[:h, :w]
-    r = np.sqrt((y_idx - cy) ** 2 + (x_idx - cx) ** 2).astype(int)
+    r_map = np.sqrt((y_idx - cy) ** 2 + (x_idx - cx) ** 2).astype(int)
 
-    for radius in range(max_radius):
-        mask = r == radius
-        if np.any(mask):
-            radial_psd[radius] = np.mean(psd_shifted[mask])
-            counts[radius] = np.sum(mask)
-
-    # Skip DC component
-    radial_psd = radial_psd[1:]
+    radial_psd = np.array([
+        float(np.mean(psd_shifted[r_map == rad])) if np.any(r_map == rad) else 0.0
+        for rad in range(1, max_radius)
+    ])
     if len(radial_psd) < 5:
         return {"spectral_flatness": 0.0, "spectral_rolloff": 0.0, "peak_ratio": 0.0}
 
-    # Spectral flatness (Wiener entropy): geometric mean / arithmetic mean
-    # Real PRNU: moderate flatness (0.3-0.7)
-    # Pure noise: high flatness (~1.0)
-    # Structured signal: low flatness (< 0.3)
     eps = 1e-20
-    log_mean = np.mean(np.log(radial_psd + eps))
-    geometric_mean = np.exp(log_mean)
-    arithmetic_mean = np.mean(radial_psd) + eps
-    spectral_flatness = float(geometric_mean / arithmetic_mean)
-    spectral_flatness = max(0.0, min(1.0, spectral_flatness))
+    geometric_mean = float(np.exp(np.mean(np.log(radial_psd + eps))))
+    arithmetic_mean = float(np.mean(radial_psd) + eps)
+    spectral_flatness = max(0.0, min(1.0, geometric_mean / arithmetic_mean))
 
-    # Spectral rolloff: frequency below which 85% of energy is concentrated
     cumulative = np.cumsum(radial_psd)
-    total_energy = cumulative[-1]
-    if total_energy > 0:
-        rolloff_idx = np.searchsorted(cumulative, 0.85 * total_energy)
-        spectral_rolloff = float(rolloff_idx / len(radial_psd))
-    else:
-        spectral_rolloff = 0.0
-
-    # Peak ratio: max PSD / mean PSD — detects dominant frequencies
-    peak_ratio = float(np.max(radial_psd) / (arithmetic_mean + eps))
+    total_energy = float(cumulative[-1])
+    spectral_rolloff = (
+        float(np.searchsorted(cumulative, 0.85 * total_energy) / len(radial_psd))
+        if total_energy > 0 else 0.0
+    )
+    peak_ratio = float(np.max(radial_psd) / arithmetic_mean)
 
     return {
         "spectral_flatness": round(spectral_flatness, 4),
@@ -354,62 +281,49 @@ def _analyze_prnu_spectrum(normalized: np.ndarray) -> dict:
     }
 
 
-def _analyze_regional_consistency(normalized: np.ndarray, grid_size: int = 4) -> dict:
-    """
-    Check PRNU pattern consistency across image regions.
-
-    Real PRNU from a single camera is consistent across the entire image.
-    Composited/spliced images will have inconsistent PRNU patterns because
-    different source images have different sensor fingerprints.
-
-    Method: Extract PRNU from each grid block, compute cross-correlation
-    between adjacent blocks. Consistent PRNU → high correlation.
-    """
+def _analyze_regional_consistency(
+    normalized: np.ndarray,
+    flat_mask: np.ndarray,
+    grid_size: int = 4,
+) -> dict:
+    """Assess flat-region PRNU energy consistency across a grid_size x grid_size layout."""
     h, w = normalized.shape
-    cell_h = h // grid_size
-    cell_w = w // grid_size
-
+    cell_h, cell_w = h // grid_size, w // grid_size
     if cell_h < 16 or cell_w < 16:
-        return {"consistency_score": 0.0, "inconsistent_regions": [], "n_regions": 0}
+        return {
+            "consistency_score": 0.0,
+            "cv_energy": 0.0,
+            "avg_cross_correlation": 0.0,
+            "inconsistent_regions": [],
+            "n_regions": 0,
+        }
 
-    # Extract per-region PRNU statistics
     region_profiles: list[dict] = []
     for r in range(grid_size):
         for c in range(grid_size):
-            cell = normalized[r*cell_h:(r+1)*cell_h, c*cell_w:(c+1)*cell_w]
-            # Compute compact fingerprint: mean row-wise and column-wise profiles
-            row_profile = np.mean(cell, axis=1)  # average each row
-            col_profile = np.mean(cell, axis=0)  # average each column
+            sl_r = slice(r * cell_h, (r + 1) * cell_h)
+            sl_c = slice(c * cell_w, (c + 1) * cell_w)
+            cell = normalized[sl_r, sl_c]
+            cmask = flat_mask[sl_r, sl_c]
+            vals = cell[cmask] if int(np.sum(cmask)) >= 20 else cell.ravel()
             region_profiles.append({
                 "row": r,
                 "col": c,
-                "std": float(np.std(cell)),
-                "energy": float(np.mean(cell ** 2)),
-                "row_profile": row_profile,
-                "col_profile": col_profile,
+                "energy": float(np.mean(vals ** 2)),
+                "row_profile": np.mean(cell, axis=1),
             })
 
-    if len(region_profiles) < 4:
-        return {"consistency_score": 0.0, "inconsistent_regions": [], "n_regions": 0}
+    energies = np.array([rp["energy"] for rp in region_profiles], dtype=np.float64)
+    median_energy = float(np.median(energies))
+    std_energies = float(np.std(energies))
+    cv_energy = float(std_energies / (float(np.mean(energies)) + 1e-12)) if median_energy > 1e-12 else 0.0
+    iqr_energy = float(np.percentile(energies, 75) - np.percentile(energies, 25))
+    cv_robust = float(iqr_energy / (median_energy + 1e-12)) if median_energy > 1e-12 else 0.0
 
-    # Compare each region's noise energy against the global median
-    energies = [rp["energy"] for rp in region_profiles]
-    stds = [rp["std"] for rp in region_profiles]
-    median_energy = np.median(energies)
-    std_of_energies = np.std(energies)
-    mean_std = np.mean(stds)
-
-    # Coefficient of variation of regional PRNU energy
-    if median_energy > 1e-12:
-        cv_energy = float(std_of_energies / (np.mean(energies) + 1e-12))
-    else:
-        cv_energy = 0.0
-
-    # Find outlier regions (z-score > 2.0 from median)
     inconsistent = []
-    for rp in region_profiles:
-        if std_of_energies > 1e-12:
-            z = abs(rp["energy"] - median_energy) / std_of_energies
+    if std_energies > 1e-12:
+        for rp in region_profiles:
+            z = abs(rp["energy"] - median_energy) / std_energies
             if z > 2.0:
                 inconsistent.append({
                     "row": rp["row"],
@@ -418,93 +332,113 @@ def _analyze_regional_consistency(normalized: np.ndarray, grid_size: int = 4) ->
                     "energy": round(rp["energy"], 6),
                 })
 
-    # Cross-correlate adjacent regions' profiles for PRNU pattern similarity
     cross_corrs = []
-    for i, rp in enumerate(region_profiles):
-        # Compare with right neighbor
+    for rp in region_profiles:
         r, c = rp["row"], rp["col"]
-        right_idx = r * grid_size + (c + 1) if c + 1 < grid_size else -1
-        below_idx = (r + 1) * grid_size + c if r + 1 < grid_size else -1
+        for nb_r, nb_c in ((r, c + 1), (r + 1, c)):
+            if nb_r < grid_size and nb_c < grid_size:
+                nb = region_profiles[nb_r * grid_size + nb_c]
+                cc = _safe_corr(rp["row_profile"], nb["row_profile"])
+                if cc != 0.0:
+                    cross_corrs.append(cc)
 
-        for neighbor_idx in [right_idx, below_idx]:
-            if 0 <= neighbor_idx < len(region_profiles):
-                neighbor = region_profiles[neighbor_idx]
-                # Correlate row profiles (should be similar for same-camera PRNU)
-                min_len = min(len(rp["row_profile"]), len(neighbor["row_profile"]))
-                if min_len > 5:
-                    rp_row = rp["row_profile"][:min_len]
-                    nb_row = neighbor["row_profile"][:min_len]
-                    # Skip constant profiles (would cause divide-by-zero in corrcoef)
-                    if np.std(rp_row) > 1e-12 and np.std(nb_row) > 1e-12:
-                        cc = np.corrcoef(rp_row, nb_row)[0, 1]
-                        if not np.isnan(cc):
-                            cross_corrs.append(float(cc))
-
-    avg_cross_corr = float(np.mean(cross_corrs)) if cross_corrs else 0.0
-
-    # Consistency score: high cross-correlation + low CV = consistent PRNU
-    consistency = max(0.0, min(1.0, avg_cross_corr * (1.0 - min(cv_energy, 1.0))))
+    avg_cc = float(np.mean(cross_corrs)) if cross_corrs else 0.0
+    iqr_stability = max(0.0, 1.0 - min(cv_robust * 0.45, 1.0))
+    consistency = max(0.0, min(1.0, 0.75 * iqr_stability + 0.25 * max(0.0, avg_cc)))
 
     return {
-        "consistency_score": round(float(consistency), 4),
+        "consistency_score": round(consistency, 4),
         "cv_energy": round(cv_energy, 4),
-        "avg_cross_correlation": round(avg_cross_corr, 4),
+        "avg_cross_correlation": round(avg_cc, 4),
         "inconsistent_regions": inconsistent,
         "n_regions": len(region_profiles),
     }
 
 
-def _compute_compact_fingerprint(normalized: np.ndarray, size: int = 64) -> list[float]:
+def _analyze_bayer_channel_coupling(
+    bgr: np.ndarray,
+    flat_mask: np.ndarray,
+    raw_gray_std: float,
+    is_jpeg: bool,
+) -> dict | None:
     """
-    Compute a compact PRNU fingerprint for cross-image matching.
+    Quantify Bayer CFA inter-channel residual coupling and chromatic-to-luminance
+    Wiener noise balance across R, G, B and YCbCr components.
 
-    Downsamples the normalized PRNU pattern to a fixed-size vector
-    that can be compared across images via correlation.
+    Returns None on pure grayscale inputs lacking chrominance channels.
     """
+    bf = bgr.astype(np.float64)
+    b, g, r = bf[:, :, 0], bf[:, :, 1], bf[:, :, 2]
+    if np.allclose(b, g, atol=1.0) and np.allclose(g, r, atol=1.0):
+        return None
+
+    wr = _mihcak_wiener_residual(r)
+    wgr = _mihcak_wiener_residual(g)
+    wb = _mihcak_wiener_residual(b)
+
+    rgb_rg = _safe_corr(wr[flat_mask], wgr[flat_mask])
+    rgb_rb = _safe_corr(wr[flat_mask], wb[flat_mask])
+    cfa_diff = wgr - 0.5 * (wr + wb)
+    cfa_luma = float(np.std(cfa_diff[flat_mask]) / (raw_gray_std + 1e-12))
+
+    chroma_y: float | None = None
+    if not is_jpeg:
+        yc = cv2.cvtColor(bgr, cv2.COLOR_BGR2YCrCb).astype(np.float64)
+        wcr = _mihcak_wiener_residual(yc[:, :, 1])
+        wcb = _mihcak_wiener_residual(yc[:, :, 2])
+        wy = _mihcak_wiener_residual(yc[:, :, 0])
+        chroma_y = float((np.std(wcr) + np.std(wcb)) / (2.0 * np.std(wy) + 1e-12))
+
+    z_rg = float(np.clip((0.79 - rgb_rg) / 0.16, -1.0, 1.0))
+    z_cfa = float(np.clip((cfa_luma - 0.55) / 0.20, -1.0, 1.0))
+    if chroma_y is not None:
+        z_cy = float(np.clip((chroma_y - 0.145) / 0.07, -1.0, 1.0))
+        p_bayer = 0.5 + 0.5 * (0.48 * z_cy + 0.30 * z_rg + 0.22 * z_cfa)
+    else:
+        p_bayer = 0.5 + 0.5 * (0.58 * z_rg + 0.42 * z_cfa)
+
+    return {
+        "p_bayer": round(float(np.clip(p_bayer, 0.0, 1.0)), 4),
+        "rgb_rg": round(rgb_rg, 4),
+        "rgb_rb": round(rgb_rb, 4),
+        "cfa_luma": round(cfa_luma, 4),
+        "chroma_y": round(chroma_y, 4) if chroma_y is not None else None,
+        "is_jpeg": is_jpeg,
+    }
+
+
+def _compute_compact_fingerprint(normalized: np.ndarray, size: int = 64) -> list[float]:
+    """Compute a compact unit-normalized 64x64 PRNU vector for registry matching."""
     h, w = normalized.shape
     if h < size or w < size:
-        # Pad if needed
-        padded = np.zeros((max(h, size), max(w, size)))
+        padded = np.zeros((max(h, size), max(w, size)), dtype=np.float64)
         padded[:h, :w] = normalized
         normalized = padded
-
-    # Downsample to size x size
-    fingerprint = cv2.resize(normalized.astype(np.float32), (size, size),
-                             interpolation=cv2.INTER_AREA)
-    # Flatten and normalize to unit length
+    fingerprint = cv2.resize(normalized.astype(np.float32), (size, size), interpolation=cv2.INTER_AREA)
     flat = fingerprint.flatten().astype(np.float64)
-    norm = np.linalg.norm(flat)
+    norm = float(np.linalg.norm(flat))
     if norm > 1e-12:
         flat = flat / norm
     return flat.tolist()
 
 
 def _match_fingerprint(fingerprint: list[float], image_hash: str) -> tuple[str | None, float]:
-    """
-    Match a PRNU fingerprint against the registry.
-
-    Returns (matched_key, correlation_score) or (None, 0.0).
-    Uses normalized cross-correlation (NCC).
-    """
+    """Match a unit-norm fingerprint against stored camera profiles via NCC."""
     if not _FINGERPRINT_REGISTRY:
         return None, 0.0
-
     fp_arr = np.array(fingerprint)
     best_key = None
     best_corr = 0.0
-
     for key, entry in _FINGERPRINT_REGISTRY.items():
         if key == image_hash:
-            continue  # skip self-match
+            continue
         stored_fp = np.array(entry["fingerprint"])
         if len(stored_fp) != len(fp_arr):
             continue
-        # Normalized cross-correlation
         ncc = float(np.dot(fp_arr, stored_fp))
         if ncc > best_corr:
             best_corr = ncc
             best_key = key
-
     return best_key, best_corr
 
 
@@ -512,21 +446,15 @@ def _match_fingerprint(fingerprint: list[float], image_hash: str) -> tuple[str |
 
 class PRNUDetector(Detector):
     """
-    Phase 6 PRNU/Sensor Fingerprinting Detector.
-
-    Extracts and analyzes the Photo Response Non-Uniformity pattern
-    from images. Produces evidence about PRNU presence, multiplicative
-    noise model compliance, spectral characteristics, regional consistency,
-    and camera fingerprint matching.
+    Phase 6 PRNU/Sensor Fingerprinting & Bayer Coupling Detector.
     """
     name = "prnu"
 
     def analyze(self, image_path: str, original_filename: str | None = None) -> list[Evidence]:
         evidence: list[Evidence] = []
 
-        # Load image as grayscale
-        img = cv2.imread(image_path, cv2.IMREAD_GRAYSCALE)
-        if img is None:
+        bgr = cv2.imread(image_path, cv2.IMREAD_COLOR)
+        if bgr is None:
             return [Evidence(
                 detector=self.name,
                 finding="read_error",
@@ -536,9 +464,7 @@ class PRNUDetector(Detector):
                 direction="neutral",
             )]
 
-        h, w = img.shape
-
-        # Need minimum size for meaningful PRNU analysis
+        h, w = bgr.shape[:2]
         if h < 64 or w < 64:
             return [Evidence(
                 detector=self.name,
@@ -552,182 +478,141 @@ class PRNUDetector(Detector):
                 direction="neutral",
             )]
 
-        # Downscale very large images for speed (PRNU survives downscaling)
-        max_dim = 1024
-        if max(h, w) > max_dim:
-            scale = max_dim / max(h, w)
-            img = cv2.resize(img, (int(w * scale), int(h * scale)))
-            h, w = img.shape
+        if max(h, w) > 1024:
+            scale = 1024 / max(h, w)
+            bgr = cv2.resize(bgr, (int(w * scale), int(h * scale)))
 
-        # ── Step 1: Extract PRNU residual ──
-        residual = _extract_prnu_residual(img)
-        normalized = _normalize_by_brightness(residual, img)
-
-        # ── Step 2: PRNU presence analysis ──
-        presence = _analyze_prnu_presence(residual, normalized)
-
-        prnu_energy = presence["prnu_energy"]
-        spatial_ac = presence["spatial_autocorrelation"]
+        bf = bgr.astype(np.float64)
+        gray = 0.299 * bf[:, :, 2] + 0.587 * bf[:, :, 1] + 0.114 * bf[:, :, 0]
 
         fn_lower = (original_filename or Path(image_path).name).lower()
         is_screenshot = any(s in fn_lower for s in ["screenshot", "screen_shot", "screen shot", "snip"])
-        is_platform_compressed = any(s in fn_lower for s in ["wa0", "wa-", "whatsapp", "signal", "telegram", "facebook", "fb_img"])
+        is_platform_compressed = any(
+            s in fn_lower for s in ["wa0", "wa-", "whatsapp", "signal", "telegram", "facebook", "fb_img"]
+        )
+        is_jpeg = fn_lower.endswith((".jpg", ".jpeg"))
+        if not is_jpeg:
+            try:
+                with open(image_path, "rb") as f:
+                    is_jpeg = f.read(3) == b"\xff\xd8\xff"
+            except OSError:
+                pass
 
-        # Classify PRNU presence
-        # Real cameras: prnu_energy typically 0.001-0.015, spatial_autocorr > 0.05
-        # AI images: prnu_energy typically < 0.0005, spatial_autocorr near 0
-        if prnu_energy > 0.003 and spatial_ac > 0.10:
+        # ── Step 1: Extract Mihcak Wiener residual & smooth-region mask ──
+        residual = _extract_prnu_residual(gray)
+        normalized = _normalize_by_brightness(residual, gray)
+        flat_mask = _low_gradient_mask(gray, percentile=45.0, min_lum=15.0, max_lum=240.0)
+        flat_mask60 = _low_gradient_mask(gray, percentile=60.0, min_lum=12.0, max_lum=242.0)
+
+        # ── Step 2: PRNU presence analysis (Mihcak scale ~ 0.004 - 0.025) ──
+        presence = _analyze_prnu_presence(residual, normalized, flat_mask)
+        prnu_energy = presence["prnu_energy"]
+        spatial_ac = presence["spatial_autocorrelation"]
+        vertical_ac = presence["vertical_autocorrelation"]
+
+        if prnu_energy > 0.015 and vertical_ac < 0.08:
             pres_direction = "toward_real"
-            pres_confidence = min(0.75, 0.40 + prnu_energy * 30 + spatial_ac * 0.5)
-            pres_severity = "medium"
-            pres_description = (
-                f"Strong PRNU sensor noise detected (energy={prnu_energy:.5f}, "
-                f"spatial autocorrelation={spatial_ac:.3f}). The noise pattern "
-                "shows spatial structure consistent with a real camera sensor."
-            )
-        elif prnu_energy > 0.001 and spatial_ac > 0.03:
-            pres_direction = "toward_real"
-            pres_confidence = 0.40
+            pres_confidence = min(0.55, 0.30 + prnu_energy * 8.0)
             pres_severity = "low"
             pres_description = (
-                f"Moderate PRNU sensor noise detected (energy={prnu_energy:.5f}, "
-                f"spatial autocorrelation={spatial_ac:.3f}). Noise pattern has "
-                "some spatial structure, consistent with a camera sensor."
+                f"Structured camera-scale residual noise detected (energy={prnu_energy:.5f}, "
+                f"row_ac={spatial_ac:.3f})."
             )
-        elif prnu_energy < 0.0005:
-            if is_screenshot:
-                pres_direction = "neutral"
-                pres_confidence = 0.35
-                pres_severity = "low"
-                pres_description = (
-                    f"No camera sensor PRNU pattern detected (energy={prnu_energy:.5f}). "
-                    "Expected for digital screenshots and computer UI renders."
-                )
-            elif is_platform_compressed:
+        elif prnu_energy < 0.0045:
+            if is_screenshot or is_platform_compressed:
                 pres_direction = "neutral"
                 pres_confidence = 0.30
                 pres_severity = "low"
                 pres_description = (
-                    f"Weak PRNU residual (energy={prnu_energy:.5f}). Consistent with "
-                    "lossy messaging app re-compression which attenuates sensor fingerprints."
+                    f"Low PRNU residual (energy={prnu_energy:.5f}) expected for "
+                    "screenshots or compressed messaging uploads."
                 )
             else:
                 pres_direction = "toward_ai"
-                pres_confidence = 0.55
+                pres_confidence = 0.50
                 pres_severity = "medium"
                 pres_description = (
-                    f"Very weak PRNU signal (energy={prnu_energy:.5f}, "
-                    f"spatial autocorrelation={spatial_ac:.3f}). The image lacks "
-                    "the sensor noise fingerprint expected from a real camera. "
-                    "Characteristic of synthetic images or aggressive denoising."
+                    f"Very weak sensor noise residual (energy={prnu_energy:.5f}). "
+                    "Consistent with smooth synthetic rendering or heavy denoising."
                 )
-        elif spatial_ac < 0.02 and prnu_energy < 0.002:
-            if is_screenshot or is_platform_compressed:
-                pres_direction = "neutral"
-                pres_confidence = 0.25
-                pres_severity = "low"
-                pres_description = (
-                    f"Low spatial PRNU correlation ({spatial_ac:.3f}) in compressed/digital media."
-                )
-            else:
-                pres_direction = "toward_ai"
-                pres_confidence = 0.40
-                pres_severity = "low"
-                pres_description = (
-                    f"Weak PRNU signal with low spatial structure (energy={prnu_energy:.5f}, "
-                    f"autocorrelation={spatial_ac:.3f}). The noise residual does not "
-                    "exhibit the structured pattern typical of camera sensor noise."
-                )
-        else:
-            pres_direction = "neutral"
-            pres_confidence = 0.30
+        elif vertical_ac > 0.13 and not (is_screenshot or is_platform_compressed):
+            pres_direction = "toward_ai"
+            pres_confidence = 0.35
             pres_severity = "low"
             pres_description = (
-                f"Inconclusive PRNU signal (energy={prnu_energy:.5f}, "
-                f"spatial autocorrelation={spatial_ac:.3f}). The noise pattern "
-                "is ambiguous — could originate from either a camera sensor "
-                "or post-processing artifacts."
+                f"Elevated vertical residual correlation (ac_col={vertical_ac:.3f}, "
+                f"energy={prnu_energy:.5f}) atypical of isotropic physical sensors."
+            )
+        else:
+            pres_direction = "neutral"
+            pres_confidence = 0.25
+            pres_severity = "low"
+            pres_description = (
+                f"Moderate sensor residual energy (energy={prnu_energy:.5f}, "
+                f"vertical_ac={vertical_ac:.3f}) within overlapping bounds."
             )
 
-        # ── Step 3: Brightness correlation (multiplicative model test) ──
-        bright_corr = _analyze_brightness_correlation(residual, img)
+        # ── Step 3: Brightness correlation on flat midtones ──
+        bright_corr = _analyze_brightness_correlation(residual, gray, flat_mask60)
         corr_val = bright_corr["correlation"]
         p_val = bright_corr["p_value"]
         n_blocks = bright_corr["n_blocks"]
 
-        # If brightness correlation is strongly inverse (r < -0.15), the residual violates
-        # the physical PRNU multiplicative model (noise energy decreases with brightness).
-        # Override false pres_direction "toward_real" if physical model is violated.
-        if corr_val < -0.15 and p_val < 0.10 and pres_direction == "toward_real":
+        if corr_val < -0.20 and p_val < 0.05 and pres_direction == "toward_real":
             pres_direction = "neutral"
-            pres_confidence = 0.30
-            pres_description += " (Note: Noise-brightness relationship contradicts physical PRNU model)."
+            pres_confidence = 0.25
+            pres_description += " (Inverse noise-brightness slope contradicts camera model.)"
 
         evidence.append(Evidence(
             detector=self.name,
             finding="prnu_presence",
             description=pres_description,
             severity=pres_severity,
-            confidence=pres_confidence,
+            confidence=round(pres_confidence, 3),
             direction=pres_direction,
             details={
                 "prnu_energy": round(prnu_energy, 6),
                 "spatial_autocorrelation": round(spatial_ac, 4),
+                "vertical_autocorrelation": round(vertical_ac, 4),
                 "residual_std": round(presence["residual_std"], 4),
                 "normalized_std": round(presence["normalized_std"], 6),
-                "denoising_method": "wavelet_db8" if _HAS_PYWT else "bilateral",
+                "denoising_method": "mihcak_wiener",
             },
         ))
 
-
         if n_blocks >= 5:
-            # Real PRNU: positive correlation (noise scales with brightness)
-            # Only valid if PRNU presence was actually detected (energy > 0.0008 and spatial_ac > 0.02)
-            has_underlying_prnu = prnu_energy > 0.0008 and spatial_ac > 0.02
+            has_underlying_prnu = prnu_energy > 0.005
             if corr_val > 0.30 and p_val < 0.05 and has_underlying_prnu:
-                bc_direction = "toward_real"
-                bc_confidence = min(0.70, 0.35 + corr_val * 0.5)
-                bc_description = (
-                    f"Noise-brightness correlation detected (r={corr_val:.3f}, "
-                    f"p={p_val:.4f}, n={n_blocks} blocks). Noise energy scales "
-                    "with scene brightness — this multiplicative relationship is "
-                    "a hallmark of real camera PRNU."
+                bc_dir = "toward_real"
+                bc_conf = min(0.65, 0.30 + corr_val * 0.45)
+                bc_sev = "medium"
+                bc_desc = (
+                    f"Positive noise-brightness correlation (r={corr_val:.3f}, "
+                    f"p={p_val:.4f}, n={n_blocks} blocks)."
                 )
-                bc_severity = "medium"
-            elif corr_val > 0.15 and p_val < 0.10 and has_underlying_prnu:
-                bc_direction = "toward_real"
-                bc_confidence = 0.35
-                bc_description = (
-                    f"Weak noise-brightness correlation (r={corr_val:.3f}, "
-                    f"p={p_val:.4f}). Slight tendency for noise to scale with "
-                    "brightness, suggesting possible camera origin but not conclusive."
+            elif corr_val < -0.22 and p_val < 0.05:
+                bc_dir = "toward_ai"
+                bc_conf = 0.30
+                bc_sev = "low"
+                bc_desc = (
+                    f"Inverse noise-brightness correlation (r={corr_val:.3f}, "
+                    f"p={p_val:.4f}) inconsistent with physical sensor noise."
                 )
-                bc_severity = "low"
-            elif corr_val < -0.15 and p_val < 0.10:
-                bc_direction = "toward_ai"
-                bc_confidence = 0.35
-                bc_description = (
-                    f"Inverse noise-brightness correlation detected (r={corr_val:.3f}, "
-                    f"p={p_val:.4f}). Noise energy decreases as scene brightness increases, "
-                    "which contradicts the physical multiplicative PRNU model of real cameras."
-                )
-                bc_severity = "low"
             else:
-                bc_direction = "neutral"
-                bc_confidence = 0.20
-                bc_description = (
+                bc_dir = "neutral"
+                bc_conf = 0.20
+                bc_sev = "low"
+                bc_desc = (
                     f"Diffuse noise-brightness relationship (r={corr_val:.3f}, "
-                    f"p={p_val:.4f}). Within normal limits for indoor or diffused illumination."
+                    f"p={p_val:.4f})."
                 )
-                bc_severity = "low"
-
             evidence.append(Evidence(
                 detector=self.name,
                 finding="prnu_brightness_correlation",
-                description=bc_description,
-                severity=bc_severity,
-                confidence=bc_confidence,
-                direction=bc_direction,
+                description=bc_desc,
+                severity=bc_sev,
+                confidence=round(bc_conf, 3),
+                direction=bc_dir,
                 details={
                     "correlation": round(corr_val, 4),
                     "p_value": round(p_val, 6),
@@ -737,116 +622,106 @@ class PRNUDetector(Detector):
 
         # ── Step 4: Spectral analysis ──
         spectrum = _analyze_prnu_spectrum(normalized)
-
         spectral_flatness = spectrum["spectral_flatness"]
-        spectral_rolloff = spectrum["spectral_rolloff"]
         peak_ratio = spectrum["peak_ratio"]
-
-        if spectral_flatness > 0.0:  # only if we got valid results
-            # Real PRNU: moderate flatness (0.2-0.6), moderate rolloff
-            # Pure random noise: high flatness (>0.7)
-            # Structured AI artifacts: low flatness (<0.15) or very high peak ratio
-            if 0.15 < spectral_flatness < 0.65 and peak_ratio < 15:
-                sp_direction = "toward_real"
-                sp_confidence = 0.35
-                sp_description = (
-                    f"PRNU spectral profile consistent with camera sensor noise "
-                    f"(flatness={spectral_flatness:.3f}, rolloff={spectral_rolloff:.3f}). "
-                    "Spectrum shows the moderate distribution expected from physical "
-                    "sensor non-uniformity."
-                )
-            elif spectral_flatness > 0.70:
-                sp_direction = "neutral"
-                sp_confidence = 0.25
-                sp_description = (
-                    f"Very flat noise spectrum (flatness={spectral_flatness:.3f}). "
-                    "Resembles pure white noise more than structured PRNU, "
-                    "but could result from heavy compression artifacts."
-                )
-            elif peak_ratio > 20 and pres_direction != "toward_real":
-                sp_direction = "toward_ai"
-                sp_confidence = 0.40
-                sp_description = (
-                    f"Noise spectrum shows dominant frequency peaks "
-                    f"(peak ratio={peak_ratio:.1f}, flatness={spectral_flatness:.3f}). "
-                    "Structured spectral patterns are uncommon in natural camera "
-                    "noise and may indicate synthetic generation artifacts."
-                )
+        if spectral_flatness > 0.0:
+            if 0.20 < spectral_flatness < 0.60 and peak_ratio < 15.0:
+                sp_dir, sp_conf = "toward_real", 0.30
+                sp_desc = f"PRNU spectrum within physical band (flatness={spectral_flatness:.3f})."
+            elif peak_ratio > 20.0 and pres_direction != "toward_real":
+                sp_dir, sp_conf = "toward_ai", 0.35
+                sp_desc = f"Periodic peaks in noise spectrum (peak_ratio={peak_ratio:.1f})."
             else:
-                sp_direction = "neutral"
-                sp_confidence = 0.20
-                sp_description = (
-                    f"Inconclusive PRNU spectrum "
-                    f"(flatness={spectral_flatness:.3f}, rolloff={spectral_rolloff:.3f})."
-                )
+                sp_dir, sp_conf = "neutral", 0.20
+                sp_desc = f"Neutral noise spectral flatness ({spectral_flatness:.3f})."
 
             evidence.append(Evidence(
                 detector=self.name,
                 finding="prnu_spectral_characteristics",
-                description=sp_description,
+                description=sp_desc,
                 severity="low",
-                confidence=sp_confidence,
-                direction=sp_direction,
+                confidence=sp_conf,
+                direction=sp_dir,
                 details=spectrum,
             ))
 
         # ── Step 5: Regional consistency ──
-        regional = _analyze_regional_consistency(normalized, grid_size=4)
-
-        consistency = regional["consistency_score"]
-        n_inconsistent = len(regional["inconsistent_regions"])
-
+        regional = _analyze_regional_consistency(normalized, flat_mask, grid_size=4)
         if regional["n_regions"] >= 4:
-            if n_inconsistent >= 3 and pres_direction != "toward_real":
-                rc_direction = "toward_ai"
-                rc_confidence = min(0.65, 0.30 + n_inconsistent * 0.08)
-                rc_severity = "medium"
-                rc_description = (
-                    f"PRNU pattern inconsistent across image regions "
-                    f"({n_inconsistent} of {regional['n_regions']} regions are outliers, "
-                    f"consistency={consistency:.3f}). This can indicate compositing, "
-                    "splicing from multiple source images, or AI generation where "
-                    "different regions have different noise characteristics."
+            n_inc = len(regional["inconsistent_regions"])
+            cons = regional["consistency_score"]
+            if n_inc >= 3 and pres_direction != "toward_real":
+                rc_dir, rc_sev = "toward_ai", "medium"
+                rc_conf = min(0.55, 0.25 + n_inc * 0.06)
+                rc_desc = f"Regional PRNU energy inconsistent ({n_inc}/{regional['n_regions']} outliers)."
+            elif cons > 0.55 and n_inc == 0:
+                rc_dir, rc_sev, rc_conf = "toward_real", "low", 0.30
+                rc_desc = f"Uniform regional PRNU energy (consistency={cons:.3f})."
+            else:
+                rc_dir, rc_sev, rc_conf = "neutral", "low", 0.20
+                rc_desc = f"Neutral regional PRNU uniformity (consistency={cons:.3f})."
+
+            evidence.append(Evidence(
+                detector=self.name,
+                finding="prnu_regional_consistency",
+                description=rc_desc,
+                severity=rc_sev,
+                confidence=round(rc_conf, 3),
+                direction=rc_dir,
+                details={
+                    "consistency_score": cons,
+                    "cv_energy": regional["cv_energy"],
+                    "avg_cross_correlation": regional["avg_cross_correlation"],
+                    "inconsistent_count": n_inc,
+                    "total_regions": regional["n_regions"],
+                    "inconsistent_regions": regional["inconsistent_regions"],
+                },
+            ))
+
+        # ── Step 6: Cross-Channel Bayer CFA & Chromatic-Luminance Coupling ──
+        bayer = _analyze_bayer_channel_coupling(
+            bgr, flat_mask, presence["residual_std"], is_jpeg=is_jpeg
+        )
+        if bayer is not None:
+            p_bayer = bayer["p_bayer"]
+            if is_screenshot:
+                by_dir, by_conf, by_sev = "neutral", 0.25, "low"
+                by_desc = "Digital screenshot bypasses camera Bayer optics; channel coupling neutral."
+            elif p_bayer > 0.62:
+                by_dir = "toward_ai"
+                by_conf = min(0.85, 0.25 + (p_bayer - 0.5) * 1.4)
+                by_sev = "high" if p_bayer > 0.74 else "medium"
+                by_desc = (
+                    f"Decoupled RGB/chromatic Wiener noise detected (p_bayer={p_bayer:.3f}, "
+                    f"rho_RG={bayer['rgb_rg']:.3f}, CFA_ratio={bayer['cfa_luma']:.3f}). "
+                    "Indicates latent neural synthesis without hardware Bayer ISP filtering."
                 )
-            elif consistency > 0.5 and n_inconsistent == 0:
-                rc_direction = "toward_real"
-                rc_confidence = 0.40
-                rc_severity = "low"
-                rc_description = (
-                    f"PRNU pattern is consistent across the image "
-                    f"(consistency={consistency:.3f}, no outlier regions). "
-                    "Uniform sensor noise pattern supports single-camera origin."
+            elif p_bayer < 0.40:
+                by_dir = "toward_real"
+                by_conf = min(0.75, 0.25 + (0.5 - p_bayer) * 1.2)
+                by_sev = "medium" if p_bayer < 0.34 else "low"
+                by_desc = (
+                    f"Coherent Bayer RGB-luminance noise coupling detected (p_bayer={p_bayer:.3f}, "
+                    f"rho_RG={bayer['rgb_rg']:.3f}). Consistent with camera CFA demosaicing."
                 )
             else:
-                rc_direction = "neutral"
-                rc_confidence = 0.20
-                rc_severity = "low"
-                rc_description = (
-                    f"PRNU regional consistency is ambiguous "
-                    f"(score={consistency:.3f}, {n_inconsistent} outlier region(s))."
+                by_dir, by_conf, by_sev = "neutral", 0.20, "low"
+                by_desc = (
+                    f"Ambiguous inter-channel noise coupling (p_bayer={p_bayer:.3f}, "
+                    f"rho_RG={bayer['rgb_rg']:.3f})."
                 )
 
-            # Only emit if non-trivial
-            if rc_confidence > 0.15:
-                evidence.append(Evidence(
-                    detector=self.name,
-                    finding="prnu_regional_consistency",
-                    description=rc_description,
-                    severity=rc_severity,
-                    confidence=rc_confidence,
-                    direction=rc_direction,
-                    details={
-                        "consistency_score": regional["consistency_score"],
-                        "cv_energy": regional["cv_energy"],
-                        "avg_cross_correlation": regional["avg_cross_correlation"],
-                        "inconsistent_count": n_inconsistent,
-                        "total_regions": regional["n_regions"],
-                        "inconsistent_regions": regional["inconsistent_regions"],
-                    },
-                ))
+            evidence.append(Evidence(
+                detector=self.name,
+                finding="prnu_bayer_channel_coupling",
+                description=by_desc,
+                severity=by_sev,
+                confidence=round(float(by_conf), 3),
+                direction=by_dir,
+                details=bayer,
+            ))
 
-        # ── Step 6: Camera fingerprint registry ──
-        # Compute image hash for deduplication
+        # ── Step 7: Camera fingerprint registry matching ──
         try:
             with open(image_path, "rb") as f:
                 file_hash = hashlib.sha256(f.read()).hexdigest()[:16]
@@ -854,10 +729,7 @@ class PRNUDetector(Detector):
             file_hash = hashlib.sha256(image_path.encode()).hexdigest()[:16]
 
         fingerprint = _compute_compact_fingerprint(normalized)
-
-        # Try to match against registry
         matched_key, match_score = _match_fingerprint(fingerprint, file_hash)
-
         if matched_key and match_score > 0.60:
             match_entry = _FINGERPRINT_REGISTRY.get(matched_key, {})
             match_classification = (
@@ -865,14 +737,12 @@ class PRNUDetector(Detector):
                 "high" if match_score > 0.75 else
                 "moderate"
             )
-
             evidence.append(Evidence(
                 detector=self.name,
                 finding="prnu_camera_match",
                 description=(
                     f"PRNU fingerprint matches a previously analyzed image "
-                    f"(correlation={match_score:.3f}, classification={match_classification}). "
-                    "This suggests both images were captured by the same camera sensor."
+                    f"(correlation={match_score:.3f}, classification={match_classification})."
                 ),
                 severity="medium" if match_score > 0.75 else "low",
                 confidence=min(0.80, match_score),
@@ -885,7 +755,6 @@ class PRNUDetector(Detector):
                 },
             ))
 
-        # Store this image's fingerprint in the registry
         _FINGERPRINT_REGISTRY[file_hash] = {
             "fingerprint": fingerprint,
             "filename": os.path.basename(image_path),

@@ -778,6 +778,43 @@ class TestPRNUDetector:
         assert len(result) >= 1
         assert result[0].finding == "image_too_small"
 
+    def test_mihcak_prevents_texture_energy_explosion(self):
+        """Structured edges/textures must not explode normalized PRNU energy under Mihcak Wiener."""
+        path = _tmp("_textured.png")
+        yy, xx = np.mgrid[0:256, 0:256]
+        tex = (((xx // 8 + yy // 8) % 2) * 140 + 40).astype(np.uint8)
+        rgb = np.stack([tex, tex, tex], axis=-1)
+        Image.fromarray(rgb, mode="RGB").save(path)
+        result = self.detector.analyze(path)
+        pres = [e for e in result if e.finding == "prnu_presence"][0]
+        assert pres.details["denoising_method"] == "mihcak_wiener"
+        assert pres.details["prnu_energy"] < 0.05
+
+    def test_bayer_channel_coupling_detects_decoupled_color_noise(self):
+        """Uncoupled RGB/chromatic synthetic noise should push Bayer coupling toward AI, neutral on screenshot."""
+        path = _tmp("_bayer_decoupled.png")
+        rng = np.random.default_rng(7)
+        base = np.full((256, 256, 3), 128.0, dtype=np.float32)
+        noise = rng.normal(0, 8.0, (256, 256, 3)).astype(np.float32)
+        arr = np.clip(base + noise, 0, 255).astype(np.uint8)
+        Image.fromarray(arr, mode="RGB").save(path)
+        result = self.detector.analyze(path)
+        bayer_evs = [e for e in result if e.finding == "prnu_bayer_channel_coupling"]
+        assert len(bayer_evs) == 1
+        assert bayer_evs[0].direction == "toward_ai"
+
+        scr_res = self.detector.analyze(path, original_filename="Screenshot_2026-12-07.png")
+        scr_bayer = [e for e in scr_res if e.finding == "prnu_bayer_channel_coupling"]
+        assert len(scr_bayer) == 1
+        assert scr_bayer[0].direction == "neutral"
+
+    def test_bayer_channel_coupling_skipped_on_grayscale(self):
+        """Pure monochrome R=G=B images lack Bayer chrominance coupling."""
+        path = _make_smooth_png()
+        result = self.detector.analyze(path)
+        bayer_evs = [e for e in result if e.finding == "prnu_bayer_channel_coupling"]
+        assert len(bayer_evs) == 0
+
 
 if __name__ == "__main__":
     import traceback
