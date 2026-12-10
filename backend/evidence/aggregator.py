@@ -118,6 +118,9 @@ def aggregate(all_evidence: list[Evidence]) -> ForensicReport:
     is_screenshot = any(
         ev.finding == "platform_source_identified" and ev.details.get("platform") == "Screenshot"
         for ev in all_evidence
+    ) or any(
+        ev.finding == "screenshot_viewport_isolated"
+        for ev in all_evidence
     )
     is_platform_compressed = any(
         ev.finding == "platform_source_identified" and ev.details.get("platform") in ["WhatsApp", "Telegram", "Signal", "Facebook/Messenger"]
@@ -127,14 +130,22 @@ def aggregate(all_evidence: list[Evidence]) -> ForensicReport:
         ev.finding == "low_pass_degradation_detected"
         for ev in all_evidence
     )
+    is_artwork = any(
+        ev.finding == "artwork_domain_detected"
+        for ev in all_evidence
+    )
 
     for ev in all_evidence:
         reliability = DETECTOR_RELIABILITY.get(ev.detector, 0.5)
 
         # Context-aware adjustments for non-camera digital media (Screenshots)
         if is_screenshot and ev.detector in ["frequency", "noise_residual", "prnu"]:
-            # Camera physics tests are non-diagnostic on digital screen renders
-            reliability *= 0.35
+            # Camera physics tests are non-diagnostic on OS framebuffer screenshots
+            continue
+
+        if is_screenshot and ev.detector in ["copy_move", "lighting", "ela"]:
+            # Repeated UI chrome, sharp headers, and frame margins trigger false editing flags
+            reliability *= 0.15
 
         # Context-aware adjustments for messaging app compressed photos
         if is_platform_compressed and ev.detector in ["prnu", "noise_residual"]:
@@ -145,6 +156,11 @@ def aggregate(all_evidence: list[Evidence]) -> ForensicReport:
         if is_low_pass and ev.detector in ["frequency", "noise_residual", "prnu"]:
             # Low-pass cutoff erases camera high-frequency and sensor noise traces
             reliability *= 0.25
+
+        # Context-aware adjustment for non-photographic artwork / paintings
+        if is_artwork and ev.detector in ["frequency", "noise_residual", "prnu"]:
+            # Brushwork & digital illustrations lack raw silicon Bayer CFA & sensor grain
+            reliability *= 0.20
 
         severity_w = _SEVERITY_WEIGHT.get(ev.severity, 0.5)
         # Defensive clamp: confidence must be in [0, 1]

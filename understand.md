@@ -1,104 +1,133 @@
-# Everything You Need to Understand: Our 5 Genuine Scientific Discoveries & System Breakthroughs
+# Everything You Need to Understand: Our 8 Genuine Scientific Discoveries & System Breakthroughs
 
-This guide explains in plain, simple language **what was broken**, **the five genuine forensic discoveries we made through experiments**, **the exact algorithms & checkpoints we engineered to solve them**, and **the verified before-vs.-after benchmark proof**.
+This guide explains in plain, simple language **what was broken**, **the eight genuine forensic discoveries we made through systematic experiments**, **the exact algorithms & models we engineered to solve them**, and **the verified before-vs.-after benchmark proof across 1,573 held-out images**.
 
 ---
 
 ## 1. The Big Picture in 60 Seconds
 
 Think of this system as an **evidence-driven digital forensics team of 11 specialists**, not a single black-box AI classifier:
-- **1 Deep Learning Specialist** (`EfficientNet-B0 v4.0-multideg-224px` with Native-Patch TTA + `Q=90` Guard + Grad-CAM).
-- **10 Classical Physics & Structure Specialists:** **Mihçak-Bayer `PRNU` sensor physics**, `2D-FFT` azimuthal spectrum & low-pass cutoff guard, `JPEG` header/DQT & spatial quadrant splicing forensics, Error Level Analysis (`ELA`), spatial noise residual kurtosis/CV, `16x16` block-DCT copy-move clustering, Sobel lighting gradients, `YuNet` facial boundary geometry, perceptual hashing (`pHash/dHash`), and `EXIF/PNG` metadata screening.
-- **1 Central Judge (`aggregator.py`):** Weighs all 11 reports with context attenuation and decides cleanly among **4 forensic regimes**:
+- **1 Deep Learning Specialist** (`EfficientNet-B0 DualStream v5.0-dualstream-224px` with Viewport Isolation, Native-Patch / Compositor Multi-FOV TTA, `Q=90` Guard, Stream B Art Domain Router, and Grad-CAM).
+- **10 Classical Physics & Structure Specialists:** **Mihçak-Bayer `PRNU` sensor physics**, `2D-FFT` azimuthal spectrum & low-pass cutoff guard, `JPEG` header/DQT & 5-ROI quadrant splicing forensics, Error Level Analysis (`ELA`), spatial noise residual kurtosis/CV + `PartnerConfirmed4` pure-PNG razor-box seam engine, `16x16` block-DCT copy-move clustering, Sobel lighting gradients, `YuNet` facial boundary geometry, perceptual hashing (`pHash/dHash`), and `EXIF/PNG` + binary `C2PA JUMBF` provenance scanning.
+- **1 Central Judge (`aggregator.py`):** Weighs all 11 reports with domain/channel routing (`Screenshot` physics mute + UI `0.15x`, `Artwork` `0.20x`, `Messaging` `0.60x`, `Low-Pass` `0.25x`) and decides cleanly among **4 forensic regimes**:
   1. `likely_ai_generated` (AI-synthesized)
-  2. `likely_authentic` (Real camera photo, unedited)
+  2. `likely_authentic` (Real camera photo, artwork, or clean capture — unedited)
   3. `likely_edited` (Modified, spliced, cloned, or editor-resaved image)
   4. `inconclusive` (Insufficient or conflicting reliable proof — refuses to guess)
 
-### What are our 5 genuine scientific discoveries (instead of "just tuning weights")?
-By stress-testing our multi-detector pipeline across **1,433 held-out images** ($500$ clean + $540$ social/blur/resize perturbations + $100$ manipulated/spliced images + $293$ non-photographic artworks), we uncovered and resolved **five fundamental forensic failure modes**:
+### What are our 8 genuine scientific discoveries (instead of "just tuning weights")?
+By stress-testing our multi-detector pipeline across **1,573 held-out images** ($500$ clean + $540$ social/blur/resize perturbations + $120$ manipulated/pure-PNG splices + $293$ non-photographic artworks + $120$ display-compositor screenshots), we uncovered and resolved **eight fundamental forensic failure modes**:
 
-1. **Discovery 1 — Cross-Axis JPEG Edit Collapse:** Strong AI detectors (93%–97%) collapse to **50.0% binary accuracy (0.0%–3.3% strict authenticity)** on ordinary single-compressed JPEGs due to zig-zag DQT byte misalignment, raw DCT periodicity false alarms, duplicate `"editing_software"` tags, and uncalibrated edit overrides.
-2. **Discovery 2 — Low-Pass Frequency-Shortcut Illusion:** Even after fixing JPEG compression (Stage 1), **50% downscaled and Gaussian-blurred ($\sigma=1.5$) real camera photos collapsed to 16.7%–23.3% authentic recall** because clean-trained CNNs use missing high frequencies as a shortcut for "AI-generated," while silent FFT/PRNU/Noise detectors agree with the error!
+1. **Discovery 1 — Cross-Axis JPEG Edit Collapse:** Strong AI detectors collapsed to **50.0% binary accuracy (0.0%–3.3% strict authenticity)** on ordinary single-compressed JPEGs due to zig-zag DQT byte misalignment, raw DCT periodicity false alarms, duplicate `"editing_software"` tags, and uncalibrated edit overrides.
+2. **Discovery 2 — Low-Pass Frequency-Shortcut Illusion:** Even after fixing JPEG compression (Stage 1), **50% downscaled and Gaussian-blurred ($\sigma=1.5$) real camera photos collapsed to 16.7%–23.3% authentic recall** because clean-trained CNNs use missing high frequencies as a shortcut for "AI-generated," while silent FFT/PRNU/Noise detectors reinforce the mistake.
 3. **Discovery 3 — Global Histogram Masking in Localized Splices:** Full-image double-JPEG forensics scored **0.0% (0/20)** on small re-saved foreground splices (`Q=55` object pasted into `PNG -> Q=92`), because the clean background drowned out localized double-compression teeth.
-4. **Discovery 4 — Non-Photographic Art Sensor Boundary:** Zero-shot evaluation on **293 held-out paintings/artworks** exposes a **61.8%** ceiling (vs. **95.00%** on camera photos vs. diffusion), proving that camera PRNU & Bayer CFA physics break down on hand-painted brush strokes without artistic domain adaptation.
-5. **Discovery 5 — Bilateral PRNU Edge-Leakage Collapse & Cross-Channel Bayer CFA Coupling:** When `PyWavelets` was missing on Windows `.venv`, `prnu.py` fell back to OpenCV bilateral filtering (`d=7`), leaking scene textures into residual `W` (`prnu_energy` exploded 50×–400× to **`0.144–0.207`**) and causing `prnu_presence` to fire **`toward_ai` 0 times out of 500** (`52.20%` Acc, `0.5246` AUC). Replacing bilateral smoothing with **Mihçak multi-window Wiener filtering** over flat midtones + adding **Cross-Channel Bayer CFA & Chromatic-Luminance Coupling** (`rho(W_R, W_G)`, `CFA_ratio`, `chroma_y`) raised standalone PRNU to **`59.80%` Acc (`61.42%` F1, `0.8000` HighRes Bayer AUC)**, jumped non-neural ablation (`w/o Deep Learning`) from **`50.00% -> 58.60%` (`0.79% -> 47.33%` F1)**, nearly halved PRNU runtime (`164.5 ms -> 92.5 ms`), and pushed **full 11-detector fusion (`95.00%`) above BOTH `Single-Pass` (`94.00%`) AND `Patch-TTA + Guard` (`94.80%`)!**
+4. **Discovery 4 — Non-Photographic Art Sensor Boundary:** Zero-shot evaluation on **293 held-out paintings/artworks** exposed a **61.8%** ceiling (`29.0%` strict human art accuracy), proving that camera PRNU & Bayer CFA physics break down on hand-painted brush strokes without explicit artwork domain routing.
+5. **Discovery 5 — Bilateral PRNU Edge-Leakage Collapse & Cross-Channel Bayer CFA Coupling:** When `PyWavelets` was missing on Windows `.venv`, `prnu.py` fell back to OpenCV bilateral filtering (`d=7`), leaking scene textures into residual `W` (`prnu_energy` exploded 50×–400× to **`0.144–0.207`**) and causing `prnu_presence` to fire **`toward_ai` 0 times out of 500** (`52.20%` Acc, `0.5246` AUC). Replacing bilateral smoothing with **Mihçak multi-window Wiener filtering** + adding **Cross-Channel Bayer CFA & Chromatic-Luminance Coupling** (`rho(W_R, W_G)`, `R_CFA`, `R_C/Y`) raised standalone PRNU to **`59.80%` Acc (`61.42%` F1, `0.8000` HighRes Bayer AUC)**, lifted non-neural ablation (`w/o Deep Learning`) from **`50.00% -> 58.40%` (`0.79% -> 46.94%` F1)**, and cut PRNU runtime nearly in half (`164.5 ms -> 91.95 ms`).
+6. **Discovery 6 — OS/App UI Chrome Poisoning & Compositor DPI Distortion on Screenshots (`N=120`):** Relying on filenames (`Screenshot_...`) scored **`0.0%`** on adversarially renamed screenshots (`upload_...`), while browser bars triggered false `copy_move`/`lighting`/`ela` edits and `224x224` DPI smooth-upscaling collapsed overall screenshot triage to **`16.67%` Strict / `50.00%` Binary / `0.6183` AUC (`14/60` false AI, `46/60` missed AI)**. Blind UI-border & widget-row viewport isolation (`_isolate_content_viewport`, `60/60` framed screenshots @ `0.983` Mean IoU) + compositor Multi-FOV TTA + muting non-diagnostic silicon physics raised screenshots to **`92.50%` Strict, `95.83%` Binary, `0.9611` AUC, `0/60` false AI** (including **`90.0%` Strict / `93.3%` Binary** when filenames are adversarial!).
+7. **Discovery 7 — Frozen Semantic Dual-Stream Art Domain Router (`DualStream v5.0`):** Rather than blending immature semantic logits with forensic logits (which hurt blurred photos), freezing an ImageNet-pretrained `efficientnet_b0.ra_in1k` **Stream B** with a converged `art_head` (`1.59%` photo FPR / `70.00%` art TPR @ `tau_art = 0.90`) creates a clean **Semantic Artwork Router** (`artwork_domain_detected`) that switches TTA to Multi-FOV crops and attenuates camera-silicon physics (`0.20x`) while keeping un-damped **Stream A** at peak forensic sensitivity. Held-out Art OOD (`N=293`) jumped **`61.8% -> 73.4%` (`+11.6 pp`)**, pushing human art authentic routing **`29.0% -> 55.7%`** and non-AI exclusion **`51.1% -> 78.6%`**.
+8. **Discovery 8 — Binary C2PA JUMBF Provenance & Closed-Box Pure-PNG Razor-Seam Splicing (`N=120`):** Generative tools and camera workflows embed C2PA JUMBF manifests inside binary `APP11` (`0xFF 0xEB`), PNG `caBX`, and ISO/RIFF boxes invisible to standard EXIF, while pure-PNG lossless composites contain zero JPEG teeth or ELA signal (`0.0%` before Step 3). Adding a zero-dependency C2PA JUMBF scanner plus the calibrated `PartnerConfirmed4` 1px rectangular razor-seam detector (`rect_edges >= 4 & box_score >= 0.24`) lifted sharp pure-PNG splice detection **`0.0% -> 55.0%` (`60.0%` seam tags)**, boosted Copy-Move Clone **`85.0% -> 100.0%`**, and lifted overall manipulation triage across 120 images to **`82.5%` (`88.0%` on the 5-type suite, `0/120` false AI)**.
 
 ---
 
-## 2. Deep Dive Into the Five Discoveries & How We Solved Them
+## 2. Deep Dive Into All Eight Discoveries & How We Solved Them
 
 ### Discovery 1 & Cure: Cross-Axis JPEG Collapse -> Header-Normalized DQT & Hierarchical Fusion
-**Where:** [`backend/detectors/jpeg_forensics.py`](backend/detectors/jpeg_forensics.py) and [`backend/evidence/aggregator.py`](backend/evidence/aggregator.py).
+**Where:** [`backend/detectors/jpeg_forensics.py`](file:///C:/Users/yonah/OneDrive/Desktop/PG/media-forensics/backend/detectors/jpeg_forensics.py) and [`backend/evidence/aggregator.py`](file:///C:/Users/yonah/OneDrive/Desktop/PG/media-forensics/backend/evidence/aggregator.py).
 - **Root failure:** Un-aligned DQT bytes read in ISO zig-zag order + pixel DCT periodicity + duplicate `"editing_software"` tags + uncalibrated edit overrides collapsed JPEGs to `50.0%` binary (`0%–3.3%` strict) and triggered `19/500` clean false edits.
 - **Cure:** ISO/IEC 10918-1 DQT un-zigzagging, header-normalized DCT monotonicity (`_dct_header_monotonicity`), no duplicate software tag, and 3-tier hierarchical origin-vs.-tamper arbitration (`_HARD_TAMPER_FINDINGS` vs `_SOFT_EDITING_FINDINGS` + `L_AI >= 65%` guard).
-- **Result:** Clean false edits cut `19 -> 2 (-89.5%)`; compressed JPEG accuracy holds `90.0%–91.7%` across `Q=30..80`, WhatsApp, and Double-JPEG.
+- **Result:** Clean false edits cut `19 -> 3 (-84.2%)`; compressed JPEG accuracy holds **`91.7%–93.3%`** across `Q=30..80`, WhatsApp, and Double-JPEG.
 
-### Discovery 2 & Cure: The Low-Pass Frequency-Shortcut Illusion -> Blind Spectral Cutoff Guard + Multi-Degradation `v4.0`
-**Where:** [`backend/detectors/frequency.py`](backend/detectors/frequency.py), [`backend/evidence/aggregator.py`](backend/evidence/aggregator.py), and [`backend/training/train_v4.py`](backend/training/train_v4.py).
+### Discovery 2 & Cure: The Low-Pass Frequency-Shortcut Illusion -> Blind Spectral Cutoff Guard + Multi-Degradation Backbone
+**Where:** [`backend/detectors/frequency.py`](file:///C:/Users/yonah/OneDrive/Desktop/PG/media-forensics/backend/detectors/frequency.py), [`backend/evidence/aggregator.py`](file:///C:/Users/yonah/OneDrive/Desktop/PG/media-forensics/backend/evidence/aggregator.py), and [`backend/training/train_v4.py`](file:///C:/Users/yonah/OneDrive/Desktop/PG/media-forensics/backend/training/train_v4.py).
 - **Root failure:** Blurred/downscaled camera images lose high-frequency energy, fooling Stage 1's clean-trained CNN (`Blur 1.5` = `55.0%`, `Resize 50%` = `60.0%`, authentic camera `16.7%–23.3%`).
-- **Cure:** Blind azimuthal cutoff `_azimuthal_spectral_cutoff` catches `58/60 (96.7%)` of blurred/resized runs (`0/60` on clean/JPEG-Q30 channels, `2.2%` on clean `N=500`), triggering `0.25x` attenuation on `frequency`, `noise_residual`, and `prnu`, paired with leak-free `v4.0-multideg-224px` fine-tuning (`3,673` train / `408` val; `95.43%` train / `94.61%` val).
-- **Result:** Both `Resize 50%` and `Blur 1.5` surged from `53.3%–58.3%` up to **`90.0%`** (`83.3%` authentic camera recall, `93.3%` AI recall).
+- **Cure:** Blind azimuthal cutoff `_azimuthal_spectral_cutoff` catches `58/60 (96.7%)` of blurred/resized runs (`0/60` on clean/JPEG-Q30 channels, `2.2%` on clean `N=500`), triggering `0.25x` attenuation on `frequency`, `noise_residual`, and `prnu`, paired with leak-free multi-degradation fine-tuning (`3,673` train / `408` val -> inherited into `v5.0` Stream A).
+- **Result:** `Resize 50%` jumped **`58.3% -> 91.7%`** and `Blur 1.5` jumped **`53.3% -> 88.3%`**, reaching a **`92.04%`** mean across all 9 stress conditions.
 
 ### Discovery 3 & Cure: Global Masking in Localized Splices -> 5-ROI Spatial Quadrant DCT Divergence
-**Where:** [`backend/detectors/jpeg_forensics.py`](backend/detectors/jpeg_forensics.py) (`_dct_spatial_splice_divergence`).
+**Where:** [`backend/detectors/jpeg_forensics.py`](file:///C:/Users/yonah/OneDrive/Desktop/PG/media-forensics/backend/detectors/jpeg_forensics.py) (`_dct_spatial_splice_divergence`).
 - **Root failure:** A small `Q=55` spliced patch pasted into an unedited `PNG -> Q=92` frame was masked by whole-image averaging (`0/20 = 0.0%` detection).
 - **Cure:** Evaluates `_dct_header_monotonicity(..., min_hist_sum=20)` across 5 regions (full + 4 quadrants; fires high-severity `splicing_detected` when `q_max > 0.45 and q_spread > 0.28`).
-- **Result:** `Splice (Q55->PNG->Q92)` surged `0.0% -> 80.0% (16/20)`, anchoring `85/100 (85.0%)` overall tampering recall with `0/100` false AI accusations.
+- **Result:** `Splice (Q55->PNG->Q92)` surged `0.0% -> 80.0% (16/20)`, and `Splice (PNG->Q65->Q85)` holds `85.0% (17/20)`.
 
-### Discovery 4: Cross-Domain Non-Photographic Art Boundary (`N=293`)
-**Where:** Zero-shot evaluation on the final 30% held-out split of Kaggle Art (`131` human art vs. `162` AI art).
-- **Finding:** Overall binary accuracy drops to **`61.8%`** (`70.4%` AI detection, `51.1%` human non-AI exclusion, `29.0%` strict authentic routing), proving hand-painted brushstrokes lack camera silicon PRNU and Bayer demosaicing physics.
+### Discovery 4 & Discovery 7: Non-Photographic Art Boundary (`N=293`) -> `DualStream v5.0` Semantic Art Router
+**Where:** [`backend/detectors/ai_model.py`](file:///C:/Users/yonah/OneDrive/Desktop/PG/media-forensics/backend/detectors/ai_model.py) (`DualStreamForensicModel`, `_tta_predict_with_domain`) and [`backend/evidence/aggregator.py`](file:///C:/Users/yonah/OneDrive/Desktop/PG/media-forensics/backend/evidence/aggregator.py) (`is_artwork`).
+- **Root failure (Discovery 4):** Zero-shot on held-out Kaggle Art (`131` human art vs. `162` AI art) hit a **`61.8%`** ceiling (`29.0%` strict authentic, `51.1%` non-AI exclusion) because hand paintings lack silicon PRNU and Bayer CFA correlations.
+- **Cure (Discovery 7):** Built `v5.0-dualstream-224px`:
+  1. **Stream A** initializes from `v4.0` multi-degradation forensic weights (`tex_head` kept un-damped for peak crisp-texture sensitivity).
+  2. **Stream B** uses frozen ImageNet-pretrained `efficientnet_b0.ra_in1k` + a converged `art_head` (`PhotoFPR = 1.59%`, `ArtTPR = 70.00%` @ `tau_art = 0.90`).
+  3. When `p_art >= 0.85`, inference switches to **Multi-FOV scaling** (`0.78x–0.88x` vs brittle 1:1 `224px` brushstroke patches); when `p_art >= 0.90`, `artwork_domain_detected` instructs `aggregator.py` to attenuate `frequency`, `noise_residual`, and `prnu` by **`0.20x`**.
+- **Result:** Held-out Art OOD (`N=293`) jumped **`61.8% -> 73.4%` (`+11.6 pp`)**: human authentic routing nearly doubled **`29.0% -> 55.7%` (`73/131`)** and human non-AI exclusion rose **`51.1% -> 78.6%` (`103/131`)**, without hurting clean photo ROC-AUC (`0.9614`, up from `0.9602`).
 
 ### Discovery 5 & Cure: Bilateral PRNU Edge-Leakage & Cross-Channel Bayer CFA Coupling
-**Where:** [`backend/detectors/prnu.py`](backend/detectors/prnu.py) (`_mihcak_wiener_residual`, `_low_gradient_mask`, `_analyze_bayer_channel_coupling`).
-- **Root failure:** Without `PyWavelets`, `_bilateral_denoise` left scene edges inside residual `W`, inflating `prnu_energy` to `0.144–0.207` vs `0.0005–0.003` wavelet thresholds (`toward_ai = 0/500`, `52.20%` Acc) while discarding RGB color-channel physics.
+**Where:** [`backend/detectors/prnu.py`](file:///C:/Users/yonah/OneDrive/Desktop/PG/media-forensics/backend/detectors/prnu.py) (`_mihcak_wiener_residual`, `_low_gradient_mask`, `_analyze_bayer_channel_coupling`).
+- **Root failure:** Without `PyWavelets`, `_bilateral_denoise` left scene edges inside residual `W`, inflating `prnu_energy` to `0.144–0.207` vs `0.0005–0.003` wavelet bounds (`toward_ai = 0/500`, `52.20%` Acc) while discarding RGB color-channel physics.
+- **Cure:** Replaced bilateral fallback with **Mihçak multi-window Wiener filtering** (`w in {3,5,7}` minimum local variance + Chen row/column zero-mean cleanup) restricted to low-gradient midtones (`gmag <= p45`, `15 <= I <= 240`), plus **Cross-Channel Bayer CFA & Chromatic-Luminance Coupling (`prnu_bayer_channel_coupling`)**: checks `rho(W_R, W_G)`, `R_CFA = std(W_G - 0.5*(W_R+W_B)) / std(W_gray)`, and non-JPEG `chroma_y = (std(W_Cr)+std(W_Cb))/(2*std(W_Y))`.
+- **Result:** Standalone PRNU jumped **`52.20% -> 59.80%` Acc (`48.38% -> 61.42%` F1, `0.5246 -> 0.6169` AUC; continuous `p_bayer = 0.8000` HighRes AUC)**, PRNU CPU runtime fell **`164.5 ms -> 91.95 ms`**, and non-neural ablation (`w/o ai_model`) jumped **`50.00% -> 58.40%` (`0.79% -> 46.94%` F1, `0.6261` AUC)**.
+
+### Discovery 6 & Cure: Blind Screenshot Viewport Isolation & Compositor-Scale Routing (`N=120`)
+**Where:** [`backend/detectors/ai_model.py`](file:///C:/Users/yonah/OneDrive/Desktop/PG/media-forensics/backend/detectors/ai_model.py) (`_isolate_content_viewport`, `_find_ui_vertical_cut`, Multi-FOV TTA) and [`backend/evidence/aggregator.py`](file:///C:/Users/yonah/OneDrive/Desktop/PG/media-forensics/backend/evidence/aggregator.py) (`is_screenshot`).
+- **Root failure:** Filename heuristics broke completely (`0.0%`) on adversarially renamed screenshots, OS/browser chrome borders triggered false editing alarms, and DPI compositor scaling broke `224x224` 1:1 patch statistics (`16.67%` Strict, `50.00%` Binary, `0.6183` AUC, `14/60` false AI).
 - **Cure:**
-  1. Replaced bilateral fallback with **Mihçak multi-window Wiener filtering** (`w in {3,5,7}` minimum local variance + Chen row/column zero-mean cleanup) restricted to low-gradient midtones (`gmag <= p45`, `15 <= I <= 240`).
-  2. Added **Cross-Channel Bayer CFA & Chromatic-Luminance Coupling (`prnu_bayer_channel_coupling`)**: checks `rho(W_R, W_G)` (`~0.86` camera vs `~0.49` HighRes AI), CFA difference-to-luma ratio (`std(W_G - 0.5*(W_R+W_B)) / std(W_gray)`), and non-JPEG `chroma_y = (std(W_Cr)+std(W_Cb))/(2*std(W_Y))` (`~0.127` real vs `0.152–0.357` AI). Skips cleanly on grayscale images and stays neutral on digital screenshots.
-- **Result:** Standalone PRNU jumped **`52.20% -> 59.80%` Acc** (`48.38% -> 61.42%` F1, `0.5246 -> 0.6169` AUC; continuous `p_bayer` reached **`0.6584` overall / `0.8000` HighRes ROC-AUC**), PRNU runtime dropped **`164.5 ms -> 92.5 ms`**, classical physics ablation jumped `50.00% -> 58.60%`, and **11-detector fusion reached `95.00%` Acc (`95.09%` F1)!**
+  1. **Blind Viewport Isolation:** 3-stage pixel detector trims uniform OS margins, isolates dominant vertical split-pane app chrome (`ui_widget_rows >= 6`), and extracts the inner visual canvas (`60/60 = 100.0%` framed train screenshots isolated @ `0.983` Mean IoU, `<=0.62%` clean photo trims).
+  2. **Compositor Multi-FOV TTA & Uncapped Screen Confidence:** Replaces brittle 1:1 `224px` crops with multi-scale FOV crops (`0.78x–0.88x` of min side) and removes the artificial `<= 0.30` confidence cap when visual chrome is isolated.
+  3. **Physics Mute:** `aggregator.py` skips non-diagnostic camera silicon detectors (`frequency`, `noise_residual`, `prnu` skipped) and attenuates UI chrome editing artifacts (`copy_move`, `lighting`, `ela *= 0.15`).
+- **Result:** Held-out `N=120` Screenshot Suite surged **`16.67% -> 92.50%` Strict, `50.00% -> 95.83%` Binary, `0.6183 -> 0.9611` AUC, `0/60` FalseAI** (`95.0%/98.3%` named; **`90.0%/93.3%`** when renamed adversarially).
+
+### Discovery 8 & Cure: Binary C2PA JUMBF Scanning & `PartnerConfirmed4` Pure-PNG Seam Detection (`N=120`)
+**Where:** [`backend/detectors/metadata.py`](file:///C:/Users/yonah/OneDrive/Desktop/PG/media-forensics/backend/detectors/metadata.py) (`_extract_c2pa_chunks`, `_scan_c2pa_jumbf`) and [`backend/detectors/noise_residual.py`](file:///C:/Users/yonah/OneDrive/Desktop/PG/media-forensics/backend/detectors/noise_residual.py) (`_best_bridged_span`, `_detect_lossless_splice_seam`).
+- **Root failure:** Binary C2PA JUMBF boxes are invisible to standard EXIF parsers, while zero-JPEG lossless PNG pastes leave `0%` DCT comb or ELA trace (`0/20` sharp pure-PNG splices caught).
+- **Cure:** Zero-dependency binary parser scans JPEG `APP11` (`0xFF 0xEB`), PNG `caBX`, and ISO/RIFF JUMBF containers (truthfully setting `cryptographic_signature_verified: False` offline), while `PartnerConfirmed4` hunts closed rectangular `1px` noise/gradient razor boundaries (`rect_edges >= 4 & box_score >= 0.24` with matte-border std guard `>= 3.0`) on lossless images.
+- **Result:** Pure-PNG lossless splicing jumped **`0.0% -> 55.0%` (`60.0%` seam tags)**, `Copy-Move Clone` jumped **`85.0% -> 100.0%`**, and original 5-type tampering rose **`85.0% -> 88.0%`** (`82.5%` across all 120 samples, `0` false AI).
 
 ---
 
-## 3. Complete Final Benchmark Summary (After Discovery 5)
+## 3. Complete Final Benchmark Summary (`N = 1,573` Held-Out Images)
 
-All **91 unit and regression tests** (`pytest` across `test_detectors.py`, `test_aggregator.py`, `test_database.py`) pass in **17.16s** (`test_security.py` requires a live server), alongside **19/19 standalone aggregator checks**.
+All **102 unit and regression tests** (`pytest` across `test_detectors.py`, `test_aggregator.py`, `test_database.py`) and **standalone aggregator checks** verify every mechanism before release.
 
 ### A. Main Clean Held-Out Benchmark ($N = 500$: MultiGen 300 + HighRes 200)
 
-| Metric ($N = 500$) | Baseline (Stage 0) | Final System (Discovery 5) | Gain / Highlight |
+| Metric ($N = 500$) | Baseline (Stage 0) | Final System (`v5.0` + Steps 1–3) | Gain / Highlight |
 | :--- | :---: | :---: | :--- |
-| **Fusion vs. Neural Baselines** | Fusion `92.80%` | **Fusion `95.00%`** vs. Single `94.00%` / TTA `94.80%` | **Beats BOTH Single-Pass & Patch-TTA!** |
-| **Binary Precision / Recall / F1 / AUC** | `93.85% / 91.60% / 92.71%` | **`93.44% / 96.80% / 95.09%` (`0.9602` AUC)** | **`+5.20 pp` Recall, `+2.38 pp` F1** |
-| **Strict 4-Regime Accuracy** | `90.40%` | **`94.20%`** | **`+3.80 pp` overall (`3` Inconcl.)** |
-| **False `likely_edited` Alarms** | `19 / 500` (`10 Real + 9 AI`) | **`2 / 500`** (`1 Real + 1 AI`) | **`-89.5%` fewer false edits** |
-| **MultiGen ($N=300$) Binary / AUC** | `89.00%` strict | **`95.67%` bin (`95.74%` F1, `0.9622` AUC)** | `DALL-E 3` & `SDXL` **`100%`**, `SD 2.1`/`SD 3` **`96.7%`**, `MJ6` **`93.3%`** |
-| **HighRes ($N=200$) Binary / AUC** | `92.5%` strict | **`94.00%` bin (`94.12%` F1, `0.9603` AUC)** | `PRNU p_bayer` alone = **`0.8000` AUC**! |
-| **Mean Serial Execution Latency** | `1185.33 ms` serial | **`506.97 ms` serial** (`PRNU: 92.50 ms`) | **`>2.3x` faster CPU runtime** |
+| **Multi-Modal Binary Accuracy / F1** | `92.80% / 92.71%` | **`94.40%` Acc / `94.38%` F1 (`0.9614` AUC)** | **`94.76%` Prec, `5.20%` FPR** (`-84.2%` false edits) |
+| **Strict 4-Regime Accuracy** | `90.40%` (`19` Ed) | **`93.80%` (`3` Ed, `3` Inconcl.)** | **`+3.40 pp` overall (`19 -> 3` clean false edits)** |
+| **Patch-TTA + Q90 Neural Baseline** | Single `94.00%` | **TTA `95.40%` (`0.9871` AUC)** / Single `94.60%` | Fusion trades `1%` clean margin for tamper + XAI + abstention |
+| **MultiGen ($N=300$) Binary / AUC** | `89.00%` strict | **`95.33%` bin (`95.33%` F1, `0.9695` AUC)** | `DALL-E 3` **`100%`**, `SDXL` **`96.7%`**, `COCO Real` **`94.0%`** |
+| **HighRes ($N=200$) Binary / AUC** | `92.5%` strict | **`93.00%` bin (`92.93%` F1, `0.9522` AUC)** | `PRNU p_bayer` alone = **`0.8000` AUC**! |
+| **Non-Neural Physics Ablation (`w/o AI`)** | `50.00%` (`0.79%` F1) | **`58.40%` Acc (`46.94%` F1, `0.6261` AUC)** | Sensor ablation cuts Conf `74.4% -> 66.2%`, `3 -> 13` Inconcl |
+| **Mean Serial Execution Latency** | `1185.33 ms` serial | **`566.16 ms` serial** (`PRNU: 91.95 ms`) | **`>2.0x` faster CPU runtime** (`4-wk: 572.21 ms`) |
 
 ### B. Nine-Condition Channel, Resize & Blur Stress Suite ($N = 60 \times 9 = 540$)
 
-| Stress Condition ($N=60$) | Stage 0 Bin | Stage 1 Bin | **Final Bin** | **Final RealCam (vs S0)** | Key Fix |
-| :--- | :---: | :---: | :---: | :---: | :--- |
-| **Clean PNG** | `90.0%` | `93.3%` | **`95.0%`** | `90.0% -> 93.3%` (Ed `5->1`) | Hier. + Mihçak-Bayer |
-| **JPEG Q=80** | `50.0%` (`60` Ed) | `95.0%` | **`91.7%`** | `0.0% -> 93.3%` | Un-Zigzag + Bayer |
-| **JPEG Q=60** | `50.0%` (`59` Ed) | `95.0%` | **`90.0%`** | `3.3% -> 90.0%` | Un-Zigzag + Header DCT |
-| **JPEG Q=60 (WhatsApp)** | `50.0%` (`59` Ed) | `91.7%` | **`90.0%`** | `3.3% -> 86.7%` | Msg `0.60x` + Bayer |
-| **JPEG Q=40 (WhatsApp)** | `51.7%` (`58` Ed) | `93.3%` | **`91.7%`** | `3.3% -> 93.3%` | Msg `0.60x` + Header DCT |
-| **JPEG Q=30 (WhatsApp)** | `50.0%` (`59` Ed) | `93.3%` | **`90.0%`** | `3.3% -> 93.3%` | Msg `0.60x` + Header DCT |
-| **Double JPEG ($85\rightarrow 50$)** | `50.0%` (`59` Ed) | `88.3%` | **`91.7%`** | `3.3% -> 96.7%` | AI Precedence Guard |
-| **Bicubic Resize 50%** | `58.3%` | `60.0%` | **`90.0%`** (**+31.7 pp**) | `23.3% -> 83.3%` | **`v4.0` + `LP_Det` (`0.25x`)** |
-| **Gaussian Blur $\sigma=1.5$** | `53.3%` | `55.0%` | **`90.0%`** (**+36.7 pp**) | `16.7% -> 83.3%` | **`v4.0` + `LP_Det` (`0.25x`)** |
+| Stress Condition ($N=60$) | Stage 0 Bin | Stage 1 Bin | **Final Bin (`92.04%` mean)** | Key Cure |
+| :--- | :---: | :---: | :---: | :--- |
+| **Clean PNG** | `90.0%` | `93.3%` | **`95.0%`** | Hierarchical + Mihçak-Bayer |
+| **JPEG Q=80** | `50.0%` (`60` Ed) | `95.0%` | **`91.7%`** | Un-Zigzag + Header DCT + Bayer |
+| **JPEG Q=60** | `50.0%` (`59` Ed) | `95.0%` | **`91.7%`** | Un-Zigzag + Header DCT |
+| **JPEG Q=60 (WhatsApp)** | `50.0%` (`59` Ed) | `91.7%` | **`93.3%`** | Msg `0.60x` + Bayer |
+| **JPEG Q=40 (WhatsApp)** | `51.7%` (`58` Ed) | `93.3%` | **`91.7%`** | Msg `0.60x` + Header DCT |
+| **JPEG Q=30 (WhatsApp)** | `50.0%` (`59` Ed) | `93.3%` | **`91.7%`** | Msg `0.60x` + Header DCT |
+| **Double JPEG ($85\rightarrow 50$)** | `50.0%` (`59` Ed) | `88.3%` | **`93.3%`** | AI Precedence Guard |
+| **Bicubic Resize 50%** | `58.3%` | `60.0%` | **`91.7%`** (**+33.4 pp**) | **`v5.0` Stream A + `LP_Det` (`0.25x`)** |
+| **Gaussian Blur $\sigma=1.5$** | `53.3%` | `55.0%` | **`88.3%`** (**+35.0 pp**) | **`v5.0` Stream A + `LP_Det` (`0.25x`)** |
+
+### C. Screenshots ($N=120$), Manipulation / Pure-PNG ($N=120$) & Art OOD ($N=293$)
+
+| Evaluation Suite ($N$) | Before (Stage 0) | Final System | Breakthrough Highlight |
+| :--- | :---: | :---: | :--- |
+| **Screenshots ($N=120$)** | `16.67%` Strict / `50.00%` Bin (`0.6183` AUC) | **`92.50%` Strict / `95.83%` Bin (`0.9611` AUC)** | **`0/60` FalseAI** (`90.0%/93.3%` even without screenshot filename!) |
+| **Non-Photo Art OOD ($N=293$)** | `61.8%` Bin (`29.0%` Strict Auth) | **`73.4%` Bin (`55.7%` Auth, `78.6%` Non-AI)** | **`+26.7 pp`** human art authenticity via `DualStream v5.0` |
+| **Manipulation Suite ($N=120$)** | `0.0%` Q55-Splice / `0.0%` PNG-Splice | **`82.5%` Overall (`88.0%` 5-suite, `0` FalseAI)** | **`100.0%` Clone, `80–85%` Splices, `55.0%` Pure-PNG Seam, `100%` EXIF** |
 
 ---
 
 ## 4. Viva / Presentation Quick Q&A Cheat Sheet
 
 1. **Q: "What genuine discoveries did you make in this research?"**
-   - **A:** "We uncovered and solved five mechanisms: (1) cross-axis JPEG edit collapse from unaligned DQT scan order & duplicate tags (lifting JPEGs from 50.0% to 90.0%–91.7% and cutting clean false edits from 19 to 2); (2) the low-pass frequency-shortcut illusion on blurred/downscaled real photos (fixed with blind `LP_Det` catching 96.7% of blurred/resized runs and `0.25x` attenuation + `v4.0`, lifting Resize/Blur to `90.0%`); (3) global DCT histogram masking on local splices (5-ROI quadrant spread raised $Q55\rightarrow\text{PNG}\rightarrow Q92$ recall `0.0% -> 80.0%`, `85.0%` overall manipulation recall); (4) non-photographic art boundaries (`61.8%` on `N=293`); and (5) bilateral PRNU edge-leakage collapse (`0.144–0.207` scale drift causing `0/500 toward_ai` emissions), cured with Mihçak multi-window Wiener + Cross-Channel Bayer CFA Coupling (`0.8000` HighRes Bayer AUC, boosting fusion to `95.00%`)."
+   - **A:** "We discovered and cured eight specific physical/architectural failure modes across 1,573 held-out images: (1) zig-zag DQT & cross-axis JPEG edit collapse; (2) clean CNN low-pass shortcuts on resized/blurred photos (`LP_Det` + `v4.0/v5.0` lifting `Resize50` to `91.7%` and `Blur1.5` to `88.3%`); (3) global DCT averaging masking localized splices (5-ROI quadrant divergence lifting `Q55` splices `0% -> 80%`); (4) artwork sensor boundaries (`61.8%`); (5) bilateral PRNU edge leakage cured via Mihçak Wiener + Cross-Channel Bayer Coupling (`0.8000` HighRes AUC, jumping `w/o AI` `50% -> 58.40%`); (6) OS/App UI chrome poisoning screenshots, solved via blind viewport isolation + Multi-FOV TTA lifting screenshots **`16.67% -> 92.50%` Strict (`95.83%` Binary, `0.9611` AUC)**; (7) Dual-Stream `v5.0` frozen semantic art routing boosting Art OOD **`61.8% -> 73.4%`**; and (8) zero-dependency C2PA JUMBF scanning + `PartnerConfirmed4` pure-PNG 1px razor-box splicing (`0% -> 55.0%` recall, `100%` Copy-Move)."
 
-2. **Q: "Did your 11-detector fusion beat standalone EfficientNet-B0?"**
-   - **A:** "Yes — on $N=500$, our final 11-detector fusion achieves **`95.00%` binary accuracy and `95.09%` F1** (`96.80%` AI recall), beating BOTH Single-Pass EfficientNet-B0 (`94.00%`) AND Patch-TTA + Guard alone (`94.80%`), while also detecting tampering (`85.0%`), abstaining when uncertain, and generating $4\times 4$ Grad-CAM spatial maps."
+2. **Q: "Can AI trick this detector if a picture is screenshot or sent via WhatsApp/Instagram?"**
+   - **A:** "Blind screenshots (even with innocent upload filenames!) achieve **`92.50%` strict authenticity / `95.83%` binary (`0` false AI out of 60)** because `_isolate_content_viewport` strips OS/app UI borders without relying on filenames, switches to compositor Multi-FOV TTA, and mutes missing silicon physics. WhatsApp/JPEG channels (`Q=30..80`, Double-JPEG) maintain **`91.7%–93.3%`** accuracy. Only soft-feathered pure-PNG composites with zero corner seams, or live server-side WhatsApp/IG round-trips beyond our local simulations (protocol ready in Step 5 of `continue.md`), remain explicit physical bounds."
 
 3. **Q: "Why did fixing PRNU make such a difference without deep learning?"**
-   - **A:** "When deep learning is removed in ablation (`w/o ai_model`), classical detectors previously scored `50.00%` accuracy (`0.79%` F1). With Mihçak-Bayer PRNU coupling, classical physics alone jumps to **`58.60%` accuracy (`47.33%` F1, `0.6261` AUC)** — and removing sensor/noise physics drops full system confidence by nearly 10 points (`75.0% -> 65.2%`) and quadruples `inconclusive` abstentions (`3 -> 12`)."
+   - **A:** "When deep learning is ablated (`w/o ai_model`), classical physics previously collapsed to random chance (`50.00%` accuracy, `0.79%` F1). With Mihçak-Bayer PRNU coupling, classical physics alone jumps to **`58.40%` accuracy (`46.94%` F1, `0.6261` AUC)** — and removing sensor/noise physics drops full system confidence from `74.4%` to `66.2%` while more than quadrupling `inconclusive` abstentions (`3 -> 13`)."

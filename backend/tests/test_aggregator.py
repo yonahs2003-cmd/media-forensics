@@ -175,6 +175,58 @@ class TestAggregator:
         report = aggregate(evidence)
         assert report.editing_likelihood == 0.0
 
+    def test_screenshot_mutes_physics_and_ui_chrome_false_edits(self):
+        """Named screenshot skips contradictory camera physics and avoids false UI chrome edits."""
+        evidence = [
+            _ev(detector="metadata", finding="platform_source_identified",
+                direction="neutral", confidence=0.85, details={"platform": "Screenshot"}),
+            _ev(detector="ai_model", finding="efficientnet_b0_classification",
+                direction="toward_ai", severity="high", confidence=0.85),
+            _ev(detector="prnu", finding="prnu_sensor_pattern",
+                direction="toward_real", severity="high", confidence=0.90),
+            _ev(detector="frequency", finding="high_frequency_energy_ratio",
+                direction="toward_real", severity="medium", confidence=0.80),
+            _ev(detector="copy_move", finding="copy_move_detected",
+                direction="neutral", severity="medium", confidence=0.60),
+            _ev(detector="noise_residual", finding="noise_spatial_inconsistency",
+                direction="neutral", severity="medium", confidence=0.70),
+        ]
+        report = aggregate(evidence)
+        assert report.verdict == "likely_ai_generated"
+        assert report.editing_likelihood < 25.0
+
+    def test_viewport_isolated_ev_activates_screenshot_routing(self):
+        """Even without Screenshot filename, screenshot_viewport_isolated mutes camera physics."""
+        evidence = [
+            _ev(detector="ai_model", finding="efficientnet_b0_classification",
+                direction="toward_real", severity="high", confidence=0.88),
+            _ev(detector="ai_model", finding="screenshot_viewport_isolated",
+                direction="neutral", severity="low", confidence=0.90),
+            _ev(detector="prnu", finding="prnu_absent",
+                direction="toward_ai", severity="medium", confidence=0.85),
+            _ev(detector="copy_move", finding="clone_editing_detected",
+                direction="neutral", severity="medium", confidence=0.60),
+        ]
+        report = aggregate(evidence)
+        assert report.verdict == "likely_authentic"
+
+    def test_artwork_domain_attenuates_camera_silicon_priors(self):
+        """artwork_domain_detected prevents missing camera Bayer CFA from flipping human paintings."""
+        evidence = [
+            _ev(detector="ai_model", finding="efficientnet_b0_classification",
+                direction="toward_real", severity="high", confidence=0.85),
+            _ev(detector="ai_model", finding="artwork_domain_detected",
+                direction="neutral", severity="low", confidence=0.90),
+            _ev(detector="prnu", finding="prnu_presence",
+                direction="toward_ai", severity="medium", confidence=0.80),
+            _ev(detector="prnu", finding="prnu_bayer_channel_coupling",
+                direction="toward_ai", severity="medium", confidence=0.75),
+            _ev(detector="noise_residual", finding="noise_distribution_analysis",
+                direction="toward_ai", severity="medium", confidence=0.65),
+        ]
+        report = aggregate(evidence)
+        assert report.verdict == "likely_authentic"
+
 
 class TestTimeline:
     """Tests for the _build_timeline() function — date parsing, sorting, edge cases."""

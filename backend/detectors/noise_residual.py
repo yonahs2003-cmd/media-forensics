@@ -158,6 +158,128 @@ def _detect_spatial_inconsistency(regions: list[dict]) -> tuple[bool, float, lis
     return is_inconsistent, cv, outliers
 
 
+def _best_bridged_span(row_mask: np.ndarray, min_len: int, max_gap: int = 6) -> tuple[int, int, int]:
+    """Return (longest_run, start, end) of 1D boolean hits allowing tiny matching-intensity gaps."""
+    idx = np.flatnonzero(row_mask)
+    if len(idx) < min_len:
+        return 0, 0, 0
+    best_len, best_s, best_e = 1, int(idx[0]), int(idx[0]) + 1
+    cur_s = int(idx[0])
+    for i in range(1, len(idx)):
+        if idx[i] - idx[i - 1] <= (max_gap + 1):
+            cur_len = int(idx[i]) - cur_s + 1
+            if cur_len > best_len:
+                best_len, best_s, best_e = cur_len, cur_s, int(idx[i]) + 1
+        else:
+            cur_s = int(idx[i])
+    return (best_len, best_s, best_e) if best_len >= min_len else (0, 0, 0)
+
+
+def _detect_lossless_splice_seam(color_img: np.ndarray) -> dict:
+    """Detect closed rectangular 1-pixel razor paste boundaries on uncompressed/lossless images.
+
+    Physical camera lenses and diffusion generators spread object edges over 2-3 pixels.
+    An un-feathered copy-paste splice creates axis-aligned 1px step discontinuities aligned
+    along a consistent (x0, y0, x1, y1) bounding rectangle verified across all 4 sides
+    (either 4 strong edges or 3 strong + partner-confirmed 4th edge), avoiding false hits on
+    natural architectural corners or unrelated line segments.
+    """
+    h, w = color_img.shape[:2]
+    if min(h, w) < 128:
+        return {"rect_edges": 0, "box_score": 0.0, "max_seg_ratio": 0.0}
+
+    f = color_img.astype(np.float32)
+    dv = np.abs(f[1:, :, :] - f[:-1, :, :]).max(axis=2)
+    dh = np.abs(f[:, 1:, :] - f[:, :-1, :]).max(axis=2).T
+
+    def scan_lines(d: np.ndarray, d_prev: np.ndarray, d_next: np.ndarray, length_dim: int):
+        nbr = np.maximum(d_prev, d_next)
+        razor = (d >= 4.0) & (d > 1.9 * (nbr + 1.0))
+        min_run = max(18, int(length_dim * 0.14))
+        i0, i1 = max(2, int(razor.shape[0] * 0.04)), min(razor.shape[0] - 2, int(razor.shape[0] * 0.96))
+        candidates = []
+        for idx in range(i0, i1):
+            ln, s, e = _best_bridged_span(razor[idx], min_run, max_gap=6)
+            if ln > 0 and float(razor[idx, s:e].mean()) >= 0.56:
+                seg_ratio = float(np.median(d[idx, s:e])) / (float(np.median(nbr[idx, s:e])) + 1.0)
+                if seg_ratio >= 2.1:
+                    candidates.append((idx + 1, s, e, ln / float(length_dim), seg_ratio))
+        return candidates
+
+    h_cands = scan_lines(dv[1:-1, :], dv[:-2, :], dv[2:, :], w)
+    v_cands = scan_lines(dh[1:-1, :], dh[:-2, :], dh[2:, :], h)
+
+    nbr_h = np.maximum(dv[:-2, :], dv[2:, :])
+    rz_h = (dv[1:-1, :] >= 4.0) & (dv[1:-1, :] > 1.85 * (nbr_h + 1.0))
+    nbr_v = np.maximum(dh[:-2, :], dh[2:, :])
+    rz_v = (dh[1:-1, :] >= 4.0) & (dh[1:-1, :] > 1.85 * (nbr_v + 1.0))
+
+    tol = max(6, int(0.025 * max(h, w)))
+    rect_edges_best = 0
+    box_score = 0.0
+    max_seg_ratio = 0.0
+
+    for y, xs, xe, hf, hr in h_cands:
+        band_above = f[max(0, y - 6) : y, xs:xe, :]
+        band_below = f[y + 1 : min(h, y + 7), xs:xe, :]
+        if band_above.size == 0 or band_below.size == 0:
+            continue
+        if float(band_above.std()) < 3.0 or float(band_below.std()) < 3.0:
+            continue
+
+        left_vs = [
+            (vx, vys, vye, vf, vr) for vx, vys, vye, vf, vr in v_cands
+            if abs(vx - xs) <= tol and (abs(vys - y) <= tol or abs(vye - y) <= tol or (vys <= y <= vye))
+        ]
+        right_vs = [
+            (vx, vys, vye, vf, vr) for vx, vys, vye, vf, vr in v_cands
+            if abs(vx - xe) <= tol and (abs(vys - y) <= tol or abs(vye - y) <= tol or (vys <= y <= vye))
+        ]
+        if not left_vs and not right_vs:
+            continue
+
+        for vx, vys, vye, vf, vr in (left_vs + right_vs):
+            opp_y = vye if abs(vys - y) <= tol else vys
+            if abs(opp_y - y) < max(24, int(0.14 * h)):
+                continue
+            opp_hs = [
+                (hy2, hxs2, hxe2, hf2) for hy2, hxs2, hxe2, hf2, _ in h_cands
+                if abs(hy2 - opp_y) <= tol and abs(hxs2 - xs) <= tol * 2 and abs(hxe2 - xe) <= tol * 2
+            ]
+            y_lo, y_hi = min(y, opp_y), max(y, opp_y)
+            has_left = bool(left_vs)
+            has_right = bool(right_vs)
+            has_opp_h = bool(opp_hs)
+
+            weak_4th = False
+            if has_left and has_right and not has_opp_h:
+                r0, r1 = max(0, opp_y - 4), min(rz_h.shape[0], opp_y + 3)
+                if r1 > r0 and xe > xs:
+                    max_dens = float(np.max(rz_h[r0:r1, xs:xe].mean(axis=1)))
+                    max_rat = float(np.max(dv[1:-1][r0:r1, xs:xe].mean(axis=1) / (nbr_h[r0:r1, xs:xe].mean(axis=1) + 1.0)))
+                    weak_4th = (max_dens >= 0.24) or (max_rat >= 1.65)
+            elif has_opp_h and (has_left ^ has_right):
+                miss_x = xe if has_left else xs
+                c0, c1 = max(0, miss_x - 4), min(rz_v.shape[0], miss_x + 3)
+                if c1 > c0 and y_hi > y_lo:
+                    max_dens = float(np.max(rz_v[c0:c1, y_lo:y_hi].mean(axis=1)))
+                    max_rat = float(np.max(dh[1:-1][c0:c1, y_lo:y_hi].mean(axis=1) / (nbr_v[c0:c1, y_lo:y_hi].mean(axis=1) + 1.0)))
+                    weak_4th = (max_dens >= 0.24) or (max_rat >= 1.65)
+
+            n_sides = 1 + int(has_left) + int(has_right) + int(has_opp_h)
+            effective_sides = 4 if (n_sides == 4 or (n_sides == 3 and weak_4th)) else n_sides
+            if effective_sides >= 4:
+                rect_edges_best = max(rect_edges_best, effective_sides)
+                box_score = max(box_score, min(hf, vf))
+                max_seg_ratio = max(max_seg_ratio, min(hr, vr))
+
+    return {
+        "rect_edges": rect_edges_best,
+        "box_score": round(float(box_score), 4),
+        "max_seg_ratio": round(float(max_seg_ratio), 3),
+    }
+
+
 class NoiseResidualDetector(Detector):
     name = "noise_residual"
 
@@ -320,10 +442,12 @@ class NoiseResidualDetector(Detector):
 
         # ── Step 4: Spatial consistency analysis ──
         regions = _compute_regional_stats(residual, grid_size=4)
+        spatial_flagged = False
         if regions:
             is_inconsistent, cv_score, outliers = _detect_spatial_inconsistency(regions)
 
             if is_inconsistent:
+                spatial_flagged = True
                 outlier_labels = [
                     f"row {o['row']+1}/4, col {o['col']+1}/4 (z={o['z_score']:.1f})"
                     for o in outliers[:4]
@@ -347,5 +471,29 @@ class NoiseResidualDetector(Detector):
                         "all_regions": regions,
                     },
                 ))
+
+        # ── Step 5: Lossless PNG / Uncompressed Partner-Confirmed Splice Check ──
+        if (not is_jpeg) and (not is_screenshot) and min(h, w) >= 128:
+            color_img = cv2.imread(image_path, cv2.IMREAD_COLOR)
+            if color_img is not None:
+                ch, cw = color_img.shape[:2]
+                if max(ch, cw) > max_dim:
+                    csc = max_dim / max(ch, cw)
+                    color_img = cv2.resize(color_img, (int(cw * csc), int(ch * csc)))
+                seam = _detect_lossless_splice_seam(color_img)
+                if seam["rect_edges"] >= 4 and seam["box_score"] >= 0.24:
+                    evidence.append(Evidence(
+                        detector=self.name,
+                        finding="splicing_detected",
+                        description=(
+                            f"Lossless closed-rectangle 1-pixel splice boundary detected "
+                            f"({seam['rect_edges']} verified rectangle edges, span={seam['box_score']:.0%}, "
+                            f"step_ratio={seam['max_seg_ratio']:.1f}x). Strong indicator of copy-paste compositing."
+                        ),
+                        severity="high",
+                        confidence=round(min(0.92, 0.74 + 0.35 * seam["box_score"]), 2),
+                        direction="neutral",
+                        details={"method": "partner_confirmed_razor_box", **seam},
+                    ))
 
         return evidence

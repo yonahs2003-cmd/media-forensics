@@ -106,6 +106,186 @@ def _scan_binary_headers(path: str) -> list[str]:
     return found
 
 
+_C2PA_UUID = bytes.fromhex("d8fec3d61b0e483c92975828877ec481")
+_C2PA_AI_SOURCES = (
+    "trainedalgorithmicmedia",
+    "compositewithtrainedalgorithmicmedia",
+    "openai",
+    "dall-e",
+    "chatgpt",
+    "adobe firefly",
+    "midjourney",
+    "stable diffusion",
+    "imagen",
+    "google deepmind",
+    "microsoft designer",
+    "bing image creator",
+)
+_C2PA_EDIT_MARKERS = (
+    "c2pa.edited",
+    "adobe photoshop",
+    "lightroom",
+    "compositecapture",
+    "cropped",
+)
+_C2PA_CAMERA_MARKERS = (
+    "digitalcapture",
+    "computationalcapture",
+    "leica",
+    "sony",
+    "nikon",
+    "canon",
+    "truepic",
+    "fujifilm",
+)
+
+
+def _extract_c2pa_chunks(path: str, max_bytes: int = 2 * 1024 * 1024) -> tuple[str | None, list[bytes]]:
+    """Extract raw JUMBF/C2PA boxes from JPEG APP11, PNG caBX/iTXt, or container headers."""
+    chunks: list[bytes] = []
+    container_fmt: str | None = None
+    try:
+        with open(path, "rb") as f:
+            magic = f.read(8)
+            f.seek(0)
+            if magic.startswith(b"\xff\xd8"):
+                # Parse JPEG markers cleanly until SOS (0xFF 0xDA) or EOI (0xFF 0xD9)
+                f.read(2)
+                total_read = 0
+                while total_read < max_bytes:
+                    b = f.read(1)
+                    if not b:
+                        break
+                    if b != b"\xff":
+                        continue
+                    marker = f.read(1)
+                    while marker == b"\xff":
+                        marker = f.read(1)
+                    if not marker or marker in (b"\xd9", b"\xda"):
+                        break
+                    m_val = marker[0]
+                    if 0xD0 <= m_val <= 0xD7 or m_val == 0x01:
+                        continue
+                    seg_len_b = f.read(2)
+                    if len(seg_len_b) < 2:
+                        break
+                    seg_len = int.from_bytes(seg_len_b, "big") - 2
+                    if seg_len < 0:
+                        break
+                    total_read += seg_len + 4
+                    if m_val == 0xEB and seg_len <= 1024 * 1024:  # APP11 (JUMBF / JPEG-XT)
+                        payload = f.read(seg_len)
+                        if (
+                            payload.startswith(b"JP")
+                            or b"jumb" in payload[:64].lower()
+                            or b"c2pa" in payload[:64].lower()
+                            or _C2PA_UUID in payload[:128]
+                        ):
+                            container_fmt = "JPEG APP11 JUMBF"
+                            chunks.append(payload)
+                    else:
+                        f.seek(seg_len, 1)
+
+            elif magic == b"\x89PNG\r\n\x1a\n":
+                f.read(8)
+                total_read = 0
+                while total_read < max_bytes:
+                    hdr = f.read(8)
+                    if len(hdr) < 8:
+                        break
+                    c_len = int.from_bytes(hdr[:4], "big")
+                    c_type = hdr[4:8]
+                    if c_type == b"IEND":
+                        break
+                    total_read += c_len + 12
+                    if c_type == b"caBX" and c_len <= max_bytes:
+                        container_fmt = "PNG caBX"
+                        chunks.append(f.read(c_len))
+                        f.read(4)  # CRC
+                    elif c_type in (b"iTXt", b"tEXt", b"zTXt") and c_len <= 512 * 1024:
+                        data = f.read(c_len)
+                        f.read(4)
+                        if b"c2pa" in data.lower() or b"jumb" in data.lower():
+                            container_fmt = container_fmt or "PNG text-JUMBF"
+                            chunks.append(data)
+                    else:
+                        f.seek(c_len + 4, 1)
+            else:
+                # WebP/HEIC/AVIF/JXL fallback binary JUMBF UUID/box header scan (first 512KB)
+                buf = f.read(min(max_bytes, 512 * 1024))
+                low = buf.lower()
+                if _C2PA_UUID in buf or (b"jumb" in low and b"c2pa" in low):
+                    container_fmt = "ISO/RIFF JUMBF"
+                    chunks.append(buf)
+    except Exception:
+        pass
+    return container_fmt, chunks
+
+
+def _scan_c2pa_jumbf(path: str) -> dict | None:
+    """Zero-dependency C2PA / Content Credentials binary box scanner.
+
+    Inspects JPEG APP11 (`0xFF 0xEB`), PNG `caBX`, and ISO/RIFF JUMBF headers
+    for C2PA claim assertions and digitalSourceType tags. Does not perform
+    offline X.509/COSE certificate chain verification (`c2pa-python` optional).
+    """
+    container_fmt, chunks = _extract_c2pa_chunks(path)
+    if not chunks:
+        return None
+
+    blob = b"".join(chunks)
+    low_blob = blob.lower()
+    # Require explicit C2PA UUID or JUMBF/C2PA structural tag before claiming a manifest
+    if not (
+        _C2PA_UUID in blob
+        or b"c2pa" in low_blob
+        or b"trainedalgorithmicmedia" in low_blob
+        or b"digitalcapture" in low_blob
+    ):
+        return None
+
+    text_decoded = blob.decode("utf-8", errors="ignore").lower()
+    known_tags = [
+        "c2pa.claim",
+        "c2pa.assertions",
+        "c2pa.actions",
+        "c2pa.signature",
+        "c2pa.hash.data",
+        "c2pa.ingredient",
+        "c2pa.edited",
+        "c2pa.created",
+        "c2pa.training-mining",
+    ]
+    assertions = [t for t in known_tags if t in text_decoded]
+
+    ai_hits = [m for m in _C2PA_AI_SOURCES if m in text_decoded]
+    edit_hits = [m for m in _C2PA_EDIT_MARKERS if m in text_decoded]
+    cam_hits = [m for m in _C2PA_CAMERA_MARKERS if m in text_decoded]
+
+    # Classify provenance claim type carefully
+    if ai_hits:
+        claim_origin = "ai_generated"
+        matched = ai_hits[:5]
+    elif cam_hits and not edit_hits:
+        claim_origin = "camera_capture"
+        matched = cam_hits[:5]
+    elif edit_hits:
+        claim_origin = "edited"
+        matched = edit_hits[:5]
+    else:
+        claim_origin = "unspecified"
+        matched = assertions[:5]
+
+    return {
+        "container_format": container_fmt or "JUMBF",
+        "claim_origin": claim_origin,
+        "assertions_found": assertions,
+        "matched_tokens": matched,
+        "payload_bytes": len(blob),
+        "cryptographic_signature_verified": False,
+    }
+
+
 class MetadataDetector(Detector):
     name = "metadata"
 
@@ -423,5 +603,48 @@ class MetadataDetector(Detector):
                             direction="neutral",
                             details={"software": marker, "detected_in": "binary_header"},
                         ))
+
+        # --- C2PA / JUMBF Content Credentials Manifest Scan ---
+        c2pa_info = _scan_c2pa_jumbf(image_path)
+        if c2pa_info is not None:
+            origin = c2pa_info["claim_origin"]
+            fmt_label = c2pa_info["container_format"]
+            tokens_str = ", ".join(c2pa_info["matched_tokens"]) or "c2pa"
+            if origin == "ai_generated":
+                c2pa_dir, c2pa_sev, c2pa_conf = "toward_ai", "high", 0.92
+                c2pa_desc = (
+                    f"C2PA / JUMBF Content Credentials manifest found in {fmt_label} "
+                    f"asserting generative AI provenance ({tokens_str}). "
+                    "Parsed structurally (offline header scan without X.509 signature verification)."
+                )
+            elif origin == "camera_capture":
+                c2pa_dir, c2pa_sev, c2pa_conf = "toward_real", "medium", 0.78
+                c2pa_desc = (
+                    f"C2PA / JUMBF Content Credentials manifest found in {fmt_label} "
+                    f"asserting physical camera capture ({tokens_str}). "
+                    "Parsed structurally (offline header scan without X.509 signature verification)."
+                )
+            elif origin == "edited":
+                c2pa_dir, c2pa_sev, c2pa_conf = "neutral", "medium", 0.82
+                c2pa_desc = (
+                    f"C2PA / JUMBF Content Credentials manifest found in {fmt_label} "
+                    f"recording editorial processing assertions ({tokens_str})."
+                )
+            else:
+                c2pa_dir, c2pa_sev, c2pa_conf = "neutral", "low", 0.70
+                c2pa_desc = (
+                    f"C2PA / JUMBF Content Credentials manifest detected in {fmt_label} "
+                    f"({c2pa_info['payload_bytes']} bytes, cryptographic chain unverified offline)."
+                )
+
+            evidence.append(Evidence(
+                detector=self.name,
+                finding="c2pa_manifest_detected",
+                description=c2pa_desc,
+                severity=c2pa_sev,
+                confidence=c2pa_conf,
+                direction=c2pa_dir,
+                details=c2pa_info,
+            ))
 
         return evidence

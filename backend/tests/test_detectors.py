@@ -202,6 +202,54 @@ class TestMetadataDetector:
             if os.path.exists(path):
                 os.unlink(path)
 
+    def test_c2pa_png_cabx_ai_manifest_detected(self):
+        """PNG caBX JUMBF box carrying trainedAlgorithmicMedia triggers c2pa_manifest_detected toward_ai."""
+        import struct, zlib
+        path = os.path.join(_TMPDIR, "c2pa_ai_test.png")
+        img = Image.new("RGB", (64, 64), (120, 140, 160))
+        img.save(path, "PNG")
+        payload = (
+            b"jumb\xd8\xfe\xc3\xd6\x1b\x0e\x48\x3c\x92\x97\x58\x28\x87\x7e\xc4\x81"
+            b"c2pa.claim c2pa.actions digitalSourceType=trainedAlgorithmicMedia OpenAI"
+        )
+        # Insert valid caBX chunk right before IEND
+        raw = open(path, "rb").read()
+        iend_pos = raw.rfind(b"IEND") - 4
+        crc = zlib.crc32(b"caBX" + payload) & 0xFFFFFFFF
+        cabx_chunk = struct.pack(">I", len(payload)) + b"caBX" + payload + struct.pack(">I", crc)
+        with open(path, "wb") as f:
+            f.write(raw[:iend_pos] + cabx_chunk + raw[iend_pos:])
+
+        res = self.detector.analyze(path)
+        c2pa_evs = [e for e in res if e.finding == "c2pa_manifest_detected"]
+        assert len(c2pa_evs) == 1
+        assert c2pa_evs[0].direction == "toward_ai"
+        assert c2pa_evs[0].details["container_format"] == "PNG caBX"
+        assert c2pa_evs[0].details["cryptographic_signature_verified"] is False
+
+    def test_c2pa_jpeg_app11_camera_manifest_detected(self):
+        """JPEG APP11 JUMBF segment asserting digitalCapture triggers toward_real."""
+        import struct
+        path = os.path.join(_TMPDIR, "c2pa_cam_test.jpg")
+        img = Image.new("RGB", (64, 64), (80, 90, 100))
+        img.save(path, "JPEG", quality=92)
+        payload = b"JP\x00\x00jumbc2pa.claim c2pa.assertions digitalCapture Leica Camera"
+        seg = b"\xff\xeb" + struct.pack(">H", len(payload) + 2) + payload
+        raw = open(path, "rb").read()
+        with open(path, "wb") as f:
+            f.write(raw[:2] + seg + raw[2:])
+
+        res = self.detector.analyze(path)
+        c2pa_evs = [e for e in res if e.finding == "c2pa_manifest_detected"]
+        assert len(c2pa_evs) == 1
+        assert c2pa_evs[0].direction == "toward_real"
+        assert c2pa_evs[0].details["container_format"] == "JPEG APP11 JUMBF"
+
+    def test_plain_image_emits_no_c2pa_manifest(self):
+        path = _make_noisy_jpeg()
+        res = self.detector.analyze(path)
+        assert not any(e.finding == "c2pa_manifest_detected" for e in res)
+
 
 class TestFrequencyDetector:
     def setup_method(self):
@@ -308,6 +356,71 @@ class TestAIModelDetector:
 
     def test_detector_name(self):
         assert self.detector.name == "ai_model"
+
+    def test_viewport_isolation_strips_ui_chrome(self):
+        """Framed UI screenshot with status/URL chrome and textured content should crop cleanly."""
+        from PIL import ImageDraw
+        from detectors.ai_model import _isolate_content_viewport
+
+        W, H = 800, 1000
+        canvas = Image.new("RGB", (W, H), (245, 246, 248))
+        draw = ImageDraw.Draw(canvas)
+        draw.rectangle([0, 0, W, 95], fill=(255, 255, 255))
+        draw.text((24, 18), "09:41   Browser   https://example.com", fill=(20, 20, 24))
+        draw.rectangle([0, 910, W, H], fill=(255, 255, 255))
+        draw.text((40, 940), "Like    Comment    Share", fill=(80, 85, 95))
+
+        rng = np.random.default_rng(12)
+        patch = rng.integers(30, 225, (640, 640, 3), dtype=np.uint8)
+        canvas.paste(Image.fromarray(patch), (80, 160))
+
+        cropped, info = _isolate_content_viewport(canvas)
+        assert info["trimmed"] is True
+        assert info["has_ui_chrome"] is True
+        assert cropped.size[0] <= 660 and cropped.size[1] <= 660
+
+    def test_natural_gradient_not_flagged_as_ui_chrome(self):
+        """Natural photo gradient sky should not be misclassified as UI chrome."""
+        from detectors.ai_model import _isolate_content_viewport
+
+        yy, xx = np.mgrid[0:512, 0:512]
+        rng = np.random.default_rng(21)
+        arr = np.stack([
+            np.clip(190 - yy * 0.25 + rng.normal(0, 6, (512, 512)), 0, 255),
+            np.clip(200 - yy * 0.20 + rng.normal(0, 6, (512, 512)), 0, 255),
+            np.clip(220 - yy * 0.15 + rng.normal(0, 6, (512, 512)), 0, 255),
+        ], axis=-1).astype(np.uint8)
+        _, info = _isolate_content_viewport(Image.fromarray(arr))
+        assert info["has_ui_chrome"] is False
+
+    def test_ai_model_emits_viewport_isolated_for_framed_screenshot(self):
+        """Framed UI image uploaded under generic name should still isolate viewport & keep order."""
+        from PIL import ImageDraw
+
+        W, H = 640, 800
+        canvas = Image.new("RGB", (W, H), (18, 19, 23))
+        draw = ImageDraw.Draw(canvas)
+        draw.rectangle([0, 0, W, 80], fill=(32, 33, 38))
+        draw.text((20, 20), "09:41  Photo Viewer", fill=(235, 235, 240))
+        draw.rectangle([0, 720, W, H], fill=(32, 33, 38))
+        draw.text((20, 745), "Save   Share", fill=(200, 200, 210))
+        rng = np.random.default_rng(7)
+        canvas.paste(Image.fromarray(rng.integers(0, 255, (500, 500, 3), dtype=np.uint8)), (70, 140))
+
+        path = _tmp("_upload_framed.png")
+        canvas.save(path, format="PNG")
+        res = self.detector.analyze(path, original_filename="upload_123.png")
+        assert res[0].finding in ("placeholder_noise_heuristic", "efficientnet_b0_classification")
+        findings = {e.finding for e in res}
+        assert "screenshot_viewport_isolated" in findings
+
+    def test_dual_stream_predict_handles_art_and_gradcam(self):
+        """Dual-stream model loads offline cleanly, supports Grad-CAM, and emits art_probability."""
+        path = _make_noisy_jpeg()
+        res = self.detector.analyze(path)
+        assert res[0].finding == "efficientnet_b0_classification"
+        assert "art_probability" in res[0].details
+        assert res[0].details["heatmap_available"] is True
 
 
 class TestReverseImageDetector:
@@ -537,6 +650,27 @@ class TestNoiseResidualDetector:
         result = self.detector.analyze(path)
         assert len(result) >= 1
         assert result[0].finding == "read_error"
+
+    def test_lossless_png_razor_splice_detected(self):
+        """Pasting an uncorrelated PNG region onto a textured host PNG triggers splicing_detected."""
+        rng = np.random.default_rng(101)
+        yy, xx = np.mgrid[0:256, 0:256]
+        host = np.stack([
+            (85 + 30 * np.sin(xx / 18.0) + rng.normal(0, 8, (256, 256))).clip(0, 255),
+            (110 + 25 * np.cos(yy / 15.0) + rng.normal(0, 8, (256, 256))).clip(0, 255),
+            (140 + 20 * np.sin((xx + yy) / 22.0) + rng.normal(0, 8, (256, 256))).clip(0, 255),
+        ], axis=-1).astype(np.uint8)
+        donor = np.stack([
+            (195 + 22 * np.cos(xx / 9.0) + rng.normal(0, 6, (256, 256))).clip(0, 255),
+            (155 + 20 * np.sin(yy / 11.0) + rng.normal(0, 6, (256, 256))).clip(0, 255),
+            (75 + 25 * np.cos((xx - yy) / 14.0) + rng.normal(0, 6, (256, 256))).clip(0, 255),
+        ], axis=-1).astype(np.uint8)
+        host[60:196, 60:196] = donor[60:196, 60:196]
+        path = _tmp("_pure_png_splice.png")
+        Image.fromarray(host, mode="RGB").save(path, format="PNG")
+        res = self.detector.analyze(path, original_filename="pure_splice.png")
+        findings = [e.finding for e in res]
+        assert "splicing_detected" in findings
 
 
 class TestJPEGForensicsDetector:
