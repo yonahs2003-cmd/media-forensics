@@ -85,7 +85,7 @@ Generative models leave subtle frequency deviations across azimuthal 2D-FFT and 
 Practical forensic triage demands spatial attribution and explicit uncertainty modeling. Gradient-weighted class activation mapping (Grad-CAM) projects high-level convolutional sensitivity onto input regions~\cite{selvaraju2020gradcam}, while recent comparative visualization benchmarks emphasize inspecting multi-detector agreement~\cite{park2024performance}. Under the XAI 2.0 methodology, trustworthy human-in-the-loop systems must abstain when evidentiary support is weak rather than forcing binary output~\cite{longo2024explainable}. To fuse heterogeneous detectors mathematically, Dempster--Shafer belief combinations~\cite{fontani2013framework} and learned transformer localization frameworks such as TruFor~\cite{guillaro2023trufor} combine noise residuals with RGB cues, though few frameworks separate origin synthesis from post-capture compression history using channel-adaptive discounting.
 
 \subsection{Reference-to-System Support Mapping}
-Fig.~\ref{fig:refmap} maps all 29 literature references explicitly onto the five architectural subsystems developed in this study, clarifying exactly how foundational findings ground each module and fix.
+Fig.~\ref{fig:refmap} traces all 29 cited studies across five literature pillars directly onto the system's architectural modules and accuracy mechanisms. Pillar~I (\cite{verdoliva2020media,dunsin2024comprehensive,rombach2022high,wang2020cnn,marra2018detection}) defines the multi-regime threat model, diffusion target domain, and social-recompression fragility motivating Phase-1 C2PA/binary ingestion and six-table audit persistence. Pillar~II (\cite{lukas2006digital,chen2008determining,chang2000adaptive,mahdian2009using,johnson2007exposing,tang2016robust,wu2023yunet,christlein2012evaluation}) grounds the deterministic Mih\c{c}ak-Wiener PRNU, cross-channel Bayer CFA coupling, closed-box pure-PNG seam detection, block cloning, lighting geometry, hashing, and YuNet biometrics. Pillar~III (\cite{bianchi2012image,gloe2012forensic}) directly underpins ISO/IEC 10918-1 DQT un-zigzagging, header-normalized DCT monotonicity, and 5-ROI spatial quadrant splicing. Pillar~IV (\cite{frank2020leveraging,durall2020watch,corvi2023detection,ojha2023towards,wang2023dire,sha2023defake,rossler2019faceforensics,tan2019efficientnet,bird2024cifake}) guides 2D-FFT low-pass cutoff detection, screenshot viewport isolation, and Dual-Stream \texttt{v5.0} semantic artwork routing. Finally, Pillar~V (\cite{selvaraju2020gradcam,park2024performance,longo2024explainable,fontani2013framework,guillaro2023trufor}) anchors Grad-CAM $4\times 4$ attribution, multi-signal pooling, and epistemic $C < 22\%$ abstention inside the context-aware aggregator.
 
 \begin{figure*}[t]
 \centering
@@ -208,13 +208,19 @@ V =
 \label{eq:hierarchy}
 \end{equation}
 
-\subsection{System Architecture Diagram Layout}
-Fig.~\ref{fig:arch} presents the end-to-end ingestion, Phase-1 metadata profiling, Phase-2 concurrent detector pool, hierarchical aggregator, and SQLite/PostgreSQL report subsystem. Fig.~\ref{fig:signals} details the four parallel physics and biometric extractors, Fig.~\ref{fig:tta} illustrates the upper TTA and lower Grad-CAM attribution branches, and Fig.~\ref{fig:fusion} depicts the calibrated channel attenuation and hierarchical four-regime decision boundary.
+\subsection{System Framework, Architecture Layout, and End-to-End Workflow}
+Fig.~\ref{fig:arch} illustrates both the layered software framework and the six-stage end-to-end execution workflow:
+(1)~uploads enter via the Next.js triage workbench or Chrome MV3 context-menu extension;
+(2)~the FastAPI gateway enforces sliding-window rate limits, chunked size bounds ($\le 25\,\text{MB}$), magic-byte validation, and pixel decompression guards ($\le 4000\times 4000\,\text{px}$);
+(3)~Phase-1 screening parses EXIF tags, 128\,KB binary strings, C2PA JUMBF boxes (\texttt{APP11}/\texttt{caBX}), and channel filenames (\texttt{WhatsApp}/screenshot heuristics);
+(4)~a four-worker \texttt{ThreadPoolExecutor} concurrently runs all eleven multimodal specialists across deep viewport/Dual-Stream extraction (Fig.~\ref{fig:tta}) and classical sensor, compression, seam, clone, lighting, face, and hash engines (Fig.~\ref{fig:signals});
+(5)~the context-aware aggregator (Fig.~\ref{fig:fusion}) applies domain routing ($\text{Screen}, \text{Art}, \text{Msg}, \text{LP}$) and confidence-gated hierarchical arbitration; and
+(6)~the full evidence trace, verdict, and $4\times 4$ Grad-CAM reticle persist inside the six-table SQLite/PostgreSQL schema for printable HTML/PDF case reporting.
 
 \begin{figure*}[t]
 \centering
 \includegraphics[width=0.95\textwidth]{figures/fig2_system_architecture.pdf}
-\caption{End-to-end architecture connecting client interfaces (Next.js UI and Chrome MV3 extension), FastAPI ingestion gateway, Phase-1 metadata screening, Phase-2 four-worker concurrent multi-modal detectors, context-aware hierarchical aggregator, and relational case persistence.}
+\caption{End-to-end framework architecture and six-stage operational workflow connecting client interfaces (Next.js UI and Chrome MV3 extension), FastAPI ingestion gateway, Phase-1 metadata/C2PA screening, Phase-2 four-worker concurrent multi-modal detectors, context-aware hierarchical aggregator, and relational case persistence.}
 \label{fig:arch}
 \end{figure*}
 
@@ -347,8 +353,8 @@ To isolate the contribution of Dual-Stream multi-degradation tuning, header-cali
 \label{fig:gen_gain}
 \end{figure*}
 
-\subsubsection{Benchmark Graph 3 --- Channel Compression, Resizing, and Blur Resilience}
-Fig.~\ref{fig:robust} evaluates the nine-condition social-channel and low-pass stress suite ($N=60$ per condition). Across JPEG qualities 30--80, WhatsApp ($Q=60$), and downward double-JPEG ($85\rightarrow 50$), prior naive rules (Stage~0) generated 58--60 false Likely Edited verdicts per 60 images, pinning binary accuracy at 50.0\%--51.7\% (strict authenticity 0.0\%--3.3\%). Adding un-zigzagged DQT calibration and hierarchical arbitration (Stage~1) recovered JPEG channels (88.3\%--95.0\%), yet 50\% downscaling (\texttt{resize\_50}, 60.0\%) and $\sigma=1.5$ Gaussian blur (\texttt{blur\_15}, 55.0\%) remained collapsed. Integrating the blind azimuthal cutoff guard ($\alpha_{\text{lp}}=0.25$), un-damped \texttt{v5.0} Stream~A weights, and Mih\c{c}ak-Bayer PRNU yields a 92.04\% mean across all nine conditions: clean reaches 95.0\%, JPEG quality 30--80, WhatsApp, and double-JPEG hold 91.7\%--93.3\%, 50\% downscaling climbs to 91.7\% (+33.4 pp over Stage~0), and $\sigma=1.5$ blur rises to 88.3\% (+35.0 pp over Stage~0, exceeding standalone TTA's 85.0\% on blur). Panel~(b) further summarizes the suite breakthroughs across JPEG splices ($0.0\% \rightarrow 80.0\%$), pure-PNG seams ($0.0\% \rightarrow 55.0\%$), display screenshots ($16.7\% \rightarrow 92.5\%$), and art OOD ($61.8\% \rightarrow 73.4\%$).
+\subsubsection{Benchmark Graph 3 --- Social-Channel Compression, Resizing, and Blur Resilience}
+Fig.~\ref{fig:robust} evaluates the nine-condition social-channel and low-pass stress suite ($N=60$ per condition: 30 MS COCO camera photos vs. 30 diffusion images across five generators). To model instant-messaging transmission faithfully in a reproducible offline setting, conditions \texttt{jpeg\_q60\_wa}, \texttt{jpeg\_q40}, and \texttt{jpeg\_q30} strip EXIF headers, apply standard WhatsApp-style \texttt{IMG-...-WA....jpg} filenames (activating $\alpha_{\text{msg}}=0.60$ physical discounting), and re-encode at JPEG $Q\in\{60,40,30\}$, complemented by generic JPEG ($Q80, Q60$), downward double-JPEG ($85\rightarrow 50$), $50\%$ downscale-upscale resampling (\texttt{resize\_50}), and Gaussian blur ($\sigma=1.5$, \texttt{blur\_15}). Across prior naive rules (Stage~0), benign JPEG and WhatsApp channels generated 58--60 false Likely Edited verdicts per 60 images, pinning binary accuracy at 50.0\%--51.7\% (strict authenticity 0.0\%--3.3\%). Adding un-zigzagged DQT calibration and hierarchical arbitration (Stage~1) recovered JPEG/WhatsApp streams (88.3\%--95.0\%), yet \texttt{resize\_50} (60.0\%) and \texttt{blur\_15} (55.0\%) remained collapsed. Integrating the blind azimuthal cutoff guard ($\alpha_{\text{lp}}=0.25$), un-damped \texttt{v5.0} Stream~A weights, and Mih\c{c}ak-Bayer PRNU yields a 92.04\% mean across all nine conditions: clean reaches 95.0\%, WhatsApp and generic JPEG $Q=30\text{--}80$ streams hold 91.7\%--93.3\%, $50\%$ downscaling climbs to 91.7\% (+33.4 pp over Stage~0), and $\sigma=1.5$ blur rises to 88.3\% (+35.0 pp over Stage~0, exceeding standalone TTA's 85.0\% on blur). Combined with $92.50\%$ strict / $95.83\%$ binary triage on stripped desktop/mobile screenshots (Fig.~\ref{fig:robust}(b)), these benchmarks show reliable AI-vs.-real separation under simulated messaging codecs, while live server-side WhatsApp/Instagram round-trips and extreme tiny-thumbnail re-sharing remain explicit confidence-gated operational boundaries (flagged as \texttt{Inconclusive} when $C<22\%$). Panel~(b) further summarizes the suite breakthroughs across JPEG splices ($0.0\% \rightarrow 80.0\%$), pure-PNG seams ($0.0\% \rightarrow 55.0\%$), display screenshots ($16.7\% \rightarrow 92.5\%$), and art OOD ($61.8\% \rightarrow 73.4\%$).
 
 \begin{figure*}[t]
 \centering
@@ -367,9 +373,16 @@ Fig.~\ref{fig:latency} quantifies CPU runtime across $N=500$ held-out runs. Dual
 \label{fig:latency}
 \end{figure}
 
-\subsection{Novel Scientific Discoveries and Empirical Failure Analysis}
+\subsection{Original Discoveries and Architectural Innovations}
 \label{sec:discoveries}
-Beyond benchmark engineering, systematic cross-stage ablation and failure-mode testing across $N=1,573$ held-out images exposed eight distinct scientific discoveries governing real-world synthetic-media triage, summarized alongside tampering, screenshot, and artwork results in Table~\ref{tab:discoveries}:
+Beyond benchmark tuning, systematic cross-stage ablation and failure-mode diagnosis across $N=1,573$ held-out images uncovered eight distinct scientific bottlenecks; Fig.~\ref{fig:disc_map} maps each failure mode directly to the author-engineered architectural innovation and measured advancement, while Table~\ref{tab:discoveries} reports exact per-suite counts:
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.96\textwidth]{figures/fig10_discoveries_innovations_map.pdf}
+\caption{Problem--Innovation--Advancement mapping across all eight original forensic discoveries: each root failure uncovered during multi-modal testing is paired with the exact engineered algorithm and measured before-vs.-after accuracy gain.}
+\label{fig:disc_map}
+\end{figure*}
 \begin{enumerate}
     \item \textbf{Discovery 1 --- Cross-Axis JPEG Edit Collapse via Unaligned DQT Scan Order:} Unaligned JPEG DQT bytes inverted luminance quality estimates and mimicked prior tampering across 58--60/60 social JPEGs and 19/500 clean PNGs before ISO/IEC 10918-1 un-zigzagging and hierarchical calibration cut clean false edits by 84.2\% ($19 \rightarrow 3$) and stabilized JPEG streams at 91.7\%--93.3\%.
     \item \textbf{Discovery 2 --- Low-Pass Frequency-Shortcut Illusion in Blurred Photographs:} Clean CNNs equated missing high frequencies on 50\% downscaled or blurred ($\sigma=1.5$) camera photos with diffusion synthesis (16.7\%--23.3\% authentic recall). Blind cutoff gating (\ref{eq:lp_cutoff}) detected 58/60 (96.7\%) low-pass runs at 0/60 clean/Q30 false triggers, enabling physical discounting ($\alpha_{\text{lp}}=0.25$) plus multi-degradation tuning to restore 50\% resize and $\sigma=1.5$ blur to 91.7\% and 88.3\%.
