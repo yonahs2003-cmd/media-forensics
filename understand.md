@@ -94,6 +94,7 @@ All **102 unit and regression tests** (`pytest` across `test_detectors.py`, `tes
 | **Multi-Modal Binary Accuracy / F1** | `92.80% / 92.71%` | **`94.40%` Acc / `94.38%` F1 (`0.9614` AUC)** | **`94.76%` Prec, `5.20%` FPR** (`-84.2%` false edits) |
 | **Strict 4-Regime Accuracy** | `90.40%` (`19` Ed) | **`93.80%` (`3` Ed, `3` Inconcl.)** | **`+3.40 pp` overall (`19 -> 3` clean false edits)** |
 | **Patch-TTA + Q90 Neural Baseline** | Single `94.00%` | **TTA `95.40%` (`0.9871` AUC)** / Single `94.60%` | Fusion trades `1%` clean margin for tamper + XAI + abstention |
+| **External SOTA: `CNNDetection` [4] / `UniversalFakeDetect` [19]** | ProGAN checkpoints | **`50.20%` / `50.60%` (`0.5916` / `0.5550` AUC)** | GAN-trained SOTA under-detects modern diffusion (`0.4%–1.6%` Rec) |
 | **MultiGen ($N=300$) Binary / AUC** | `89.00%` strict | **`95.33%` bin (`95.33%` F1, `0.9695` AUC)** | `DALL-E 3` **`100%`**, `SDXL` **`96.7%`**, `COCO Real` **`94.0%`** |
 | **HighRes ($N=200$) Binary / AUC** | `92.5%` strict | **`93.00%` bin (`92.93%` F1, `0.9522` AUC)** | `PRNU p_bayer` alone = **`0.8000` AUC**! |
 | **Non-Neural Physics Ablation (`w/o AI`)** | `50.00%` (`0.79%` F1) | **`58.40%` Acc (`46.94%` F1, `0.6261` AUC)** | Sensor ablation cuts Conf `74.4% -> 66.2%`, `3 -> 13` Inconcl |

@@ -27,7 +27,7 @@ yonahs2003@gmail.com \\
 \maketitle
 
 \begin{abstract}
-Diffusion and autoregressive generators produce photorealistic images, digital paintings, and edited composites circulating routinely through social channels and operating-system screenshots alongside camera photography. Systematic profiling exposes eight failure modes across single-backbone and multi-detector pipelines: cross-axis JPEG edit collapse, neural low-pass shortcuts on downscaled or blurred photos, global DCT masking of local splices, non-photographic art sensor breakdown, bilateral PRNU edge leakage, display-compositor UI chrome poisoning on screenshots, zero-JPEG lossless PNG seams, and unseen binary C2PA manifests. To address these challenges, this work presents a context-aware multi-modal forensic system coordinating eleven detectors across Dual-Stream deep representations, Mih\c{c}ak-Bayer sensor physics, spectral transforms, compression history, biometric/seam structure, and C2PA/EXIF provenance. Built over a rate-limited FastAPI service, four-worker detector pool, six-table relational ledger, Next.js triage workbench, and Chrome MV3 extension, the architecture extracts traceable evidence tuples and visual attributions for every upload. Core mechanisms unite blind screenshot viewport isolation paired with Dual-Stream EfficientNet-B0 (\texttt{v5.0}) multi-FOV/patch TTA and $4\times 4$ Grad-CAM reticles, un-zigzagged header-normalized DCT monotonicity with 5-ROI quadrant divergence, blind 2D-FFT low-pass gating ($0.25\times$ physics discounting), Mih\c{c}ak-Bayer PRNU coupling, binary JUMBF/APP11/caBX C2PA scanning, and closed-box pure-PNG razor-seam detection behind confidence-gated arbitration ($C<22\%$ abstention). Across 500 clean held-out photographs and five modern diffusion families, calibrated fusion reaches 94.40\% binary accuracy, 94.38\% F1, 94.76\% precision, 0.9614 ROC-AUC, and 93.80\% strict four-regime authenticity (cutting clean false edits by 84.2\% from 19 to 3 alongside 95.40\% patch-TTA neural accuracy at 566.2\,ms mean serial CPU latency). Across 540 social-channel stresses, 120 manipulated/PNG assets, 120 display screenshots, and 293 held-out artworks (1,573 evaluations total), all nine compression/resize/blur stresses average 92.04\% accuracy, screenshot triage surges from 16.67\% to 92.50\% strict (95.83\% binary, 0.9611 AUC), art OOD climbs from 61.8\% to 73.4\%, and manipulation detection hits 82.5\% overall (55.0\% sharp pure-PNG seams, 100\% cloning, 80\%--85\% splices) with zero false AI classifications.
+Diffusion and autoregressive generators produce photorealistic images, digital paintings, and edited composites circulating routinely through social channels and operating-system screenshots alongside camera photography. Systematic profiling exposes eight failure modes across single-backbone and multi-detector pipelines: cross-axis JPEG edit collapse, neural low-pass shortcuts on downscaled or blurred photos, global DCT masking of local splices, non-photographic art sensor breakdown, bilateral PRNU edge leakage, display-compositor UI chrome poisoning on screenshots, zero-JPEG lossless PNG seams, and unseen binary C2PA manifests. To address these challenges, this work presents a context-aware multi-modal forensic system coordinating eleven detectors across Dual-Stream deep representations, Mih\c{c}ak-Bayer sensor physics, spectral transforms, compression history, biometric/seam structure, and C2PA/EXIF provenance. Built over a rate-limited FastAPI service, four-worker detector pool, five-table relational ledger, Next.js triage workbench, and Chrome MV3 extension, the architecture extracts traceable evidence tuples and visual attributions for every upload. Core mechanisms unite blind screenshot viewport isolation paired with Dual-Stream EfficientNet-B0 (\texttt{v5.0}) multi-FOV/patch TTA and $4\times 4$ Grad-CAM reticles, un-zigzagged header-normalized DCT monotonicity with 5-ROI quadrant divergence, blind 2D-FFT low-pass gating ($0.25\times$ physics discounting), Mih\c{c}ak-Bayer PRNU coupling, binary JUMBF/APP11/caBX C2PA scanning, and closed-box pure-PNG razor-seam detection behind confidence-gated arbitration ($C<22\%$ abstention). Across 500 clean held-out photographs and five modern diffusion families, calibrated fusion reaches 94.40\% binary accuracy, 94.38\% F1, 94.76\% precision, 0.9614 ROC-AUC, and 93.80\% strict four-regime authenticity (cutting clean false edits by 84.2\% from 19 to 3 alongside 95.40\% patch-TTA neural accuracy at 566.2\,ms mean serial CPU latency). Across 540 social-channel stresses, 120 manipulated/PNG assets, 120 display screenshots, and 293 held-out artworks (1,573 evaluations total), all nine compression/resize/blur stresses average 92.04\% accuracy, screenshot triage surges from 16.67\% to 92.50\% strict (95.83\% binary, 0.9611 AUC), art OOD climbs from 61.8\% to 73.4\%, and manipulation detection hits 82.5\% overall (55.0\% sharp pure-PNG seams, 100\% cloning, 80\%--85\% splices) with zero false AI classifications.
 \end{abstract}
 
 \begin{IEEEkeywords}
@@ -52,7 +52,7 @@ Empirical profiling of multi-detector forensic pipelines exposes interconnected 
 \end{itemize}
 
 \subsection{System Overview}
-To answer RQ1--RQ4, this research builds an end-to-end deployable forensic platform pairing a Next.js triage workbench and Chrome MV3 context-menu extension with a rate-limited FastAPI ingestion gateway. Incoming assets pass through Phase-1 EXIF and binary C2PA JUMBF metadata screening before Phase-2 concurrent execution across a four-worker thread pool uniting eleven heterogeneous detectors (viewport-isolated Dual-Stream \texttt{v5.0} TTA/Grad-CAM, Mih\c{c}ak-Bayer PRNU, 2D-FFT spectral cutoff and block-DCT analysis, header-normalized and quadrant JPEG forensics, error level analysis, noise residual statistics paired with closed-box pure-PNG seam closure, block-DCT cloning, Sobel lighting gradients, YuNet facial biometrics, and perceptual hashing). Atomic evidence tuples flow into a context-aware hierarchical aggregator that logs complete forensic timelines and printable case reports inside a six-table SQLite/PostgreSQL schema.
+To answer RQ1--RQ4, this research builds an end-to-end deployable forensic platform pairing a Next.js triage workbench and Chrome MV3 context-menu extension with a rate-limited FastAPI ingestion gateway. Incoming assets pass through Phase-1 EXIF and binary C2PA JUMBF metadata screening before Phase-2 concurrent execution across a four-worker thread pool uniting eleven heterogeneous detectors (viewport-isolated Dual-Stream \texttt{v5.0} TTA/Grad-CAM, Mih\c{c}ak-Bayer PRNU, 2D-FFT spectral cutoff and block-DCT analysis, header-normalized and quadrant JPEG forensics, error level analysis, noise residual statistics paired with closed-box pure-PNG seam closure, block-DCT cloning, Sobel lighting gradients, YuNet facial biometrics, and perceptual hashing). Atomic evidence tuples flow into a context-aware hierarchical aggregator that logs complete forensic timelines and printable case reports inside a five-table SQLite/PostgreSQL schema.
 
 \subsection{Core Technical Contributions}
 Building transparently upon established cryptographic, spectral, and camera-physics foundations surveyed in Section~\ref{sec:related} and mapped in Fig.~\ref{fig:refmap}, this work contributes custom domain-routing architectures, lightweight spatial heuristics, and failure repairs across eleven coordinated modules (explicitly separated into baseline repairs versus original mechanisms in Section~\ref{sec:discoveries}):
@@ -86,11 +86,11 @@ Generative models leave subtle frequency deviations across azimuthal 2D-FFT and 
 Practical forensic triage demands spatial attribution and explicit uncertainty modeling. Gradient-weighted class activation mapping (Grad-CAM) projects high-level convolutional sensitivity onto input regions~\cite{selvaraju2020gradcam}, while recent comparative visualization benchmarks emphasize inspecting multi-detector agreement~\cite{park2024performance}. Under the XAI 2.0 methodology, trustworthy human-in-the-loop systems must abstain when evidentiary support is weak rather than forcing binary output~\cite{longo2024explainable}. To fuse heterogeneous detectors mathematically, Dempster--Shafer belief combinations~\cite{fontani2013framework} and learned transformer localization frameworks such as TruFor~\cite{guillaro2023trufor} combine noise residuals with RGB cues, though few frameworks separate origin synthesis from post-capture compression history using channel-adaptive discounting.
 
 \subsection{Reference-to-System Support Mapping}
-Fig.~\ref{fig:refmap} traces all 29 cited studies across five literature pillars directly onto the system's architectural modules and accuracy mechanisms. Pillar~I (\cite{verdoliva2020media,dunsin2024comprehensive,rombach2022high,wang2020cnn,marra2018detection}) defines the multi-regime threat model, diffusion target domain, and social-recompression fragility motivating Phase-1 C2PA/binary ingestion and six-table audit persistence. Pillar~II (\cite{lukas2006digital,chen2008determining,chang2000adaptive,mahdian2009using,johnson2007exposing,tang2016robust,wu2023yunet,christlein2012evaluation}) grounds the deterministic Mih\c{c}ak-Wiener PRNU, cross-channel Bayer CFA coupling, closed-box pure-PNG seam detection, block cloning, lighting geometry, hashing, and YuNet biometrics. Pillar~III (\cite{bianchi2012image,gloe2012forensic}) directly underpins ISO/IEC 10918-1 DQT un-zigzagging, header-normalized DCT monotonicity, and 5-ROI spatial quadrant splicing. Pillar~IV (\cite{frank2020leveraging,durall2020watch,corvi2023detection,ojha2023towards,wang2023dire,sha2023defake,rossler2019faceforensics,tan2019efficientnet,bird2024cifake}) guides 2D-FFT low-pass cutoff detection, screenshot viewport isolation, and Dual-Stream \texttt{v5.0} semantic artwork routing. Finally, Pillar~V (\cite{selvaraju2020gradcam,park2024performance,longo2024explainable,fontani2013framework,guillaro2023trufor}) anchors Grad-CAM $4\times 4$ attribution, multi-signal pooling, and epistemic $C < 22\%$ abstention inside the context-aware aggregator.
+Fig.~\ref{fig:refmap} traces all 29 cited studies across five literature pillars directly onto the system's architectural modules and accuracy mechanisms. Pillar~I (\cite{verdoliva2020media,dunsin2024comprehensive,rombach2022high,wang2020cnn,marra2018detection}) defines the multi-regime threat model, diffusion target domain, and social-recompression fragility motivating Phase-1 C2PA/binary ingestion and five-table audit persistence. Pillar~II (\cite{lukas2006digital,chen2008determining,chang2000adaptive,mahdian2009using,johnson2007exposing,tang2016robust,wu2023yunet,christlein2012evaluation}) grounds the deterministic Mih\c{c}ak-Wiener PRNU, cross-channel Bayer CFA coupling, closed-box pure-PNG seam detection, block cloning, lighting geometry, hashing, and YuNet biometrics. Pillar~III (\cite{bianchi2012image,gloe2012forensic}) directly underpins ISO/IEC 10918-1 DQT un-zigzagging, header-normalized DCT monotonicity, and 5-ROI spatial quadrant splicing. Pillar~IV (\cite{frank2020leveraging,durall2020watch,corvi2023detection,ojha2023towards,wang2023dire,sha2023defake,rossler2019faceforensics,tan2019efficientnet,bird2024cifake}) guides 2D-FFT low-pass cutoff detection, screenshot viewport isolation, and Dual-Stream \texttt{v5.0} semantic artwork routing. Finally, Pillar~V (\cite{selvaraju2020gradcam,park2024performance,longo2024explainable,fontani2013framework,guillaro2023trufor}) anchors Grad-CAM $4\times 4$ attribution, multi-signal pooling, and epistemic $C < 22\%$ abstention inside the context-aware aggregator.
 
 \begin{figure*}[t]
 \centering
-\includegraphics[width=0.96\textwidth]{figures/fig1_reference_support_map.pdf}
+\includegraphics[width=0.84\textwidth]{figures/fig1_reference_support_map.pdf}
 \caption{Reference-to-system support matrix illustrating how all 29 cited studies across five literature pillars directly support the channel-adaptive ingestion gateway with C2PA JUMBF, Mih\c{c}ak-Bayer/pure-PNG physics modules, header-normalized double-JPEG engine, viewport-isolated Dual-Stream \texttt{v5.0} backbone, and confidence-gated hierarchical aggregator.}
 \label{fig:refmap}
 \end{figure*}
@@ -127,14 +127,16 @@ Let $X$ denote an image submitted for forensic verification with original upload
 \subsection{Core Mathematical Formulations}
 
 \subsubsection{Viewport Isolation, Dual-Stream \texttt{v5.0} TTA, and Grad-CAM Attribution}
-To prevent OS/browser sidebars and mobile status bars from distorting spatial crop statistics regardless of filename, input $X$ first passes through a three-stage blind viewport detector (\texttt{\_isolate\_content\_viewport}) that trims uniform horizontal/vertical solid chrome margins, detects high-widget-density split-pane UI columns ($\ge 6$ structural rows), and extracts the inner photographic canvas ($60/60$ framed train screenshots isolated at $0.983$ mean IoU with $\le 0.62\%$ border trim rate on native camera photos), emitting \texttt{screenshot\_viewport\_isolated}. Next, an in-memory JPEG guard $I = \text{Dec}_{90}(\text{Enc}_{90}(X_{\text{vp}}))$ suppresses brittle perturbations. Specifically, the neural backbone adopts a decoupled Dual-Stream EfficientNet-B0 (\texttt{v5.0-dualstream-224px}): Stream~A (\texttt{tex\_head}) preserves upper-tuned multi-degradation forensic representations without semantic logit damping, while frozen ImageNet-pretrained Stream~B (\texttt{ra\_in1k} + converged \texttt{art\_head}) computes a domain probability $p_{\text{art}}$. For dimensions $(W,H)$, clean photographs ($\neg\text{isScreen} \land p_{\text{art}} < 0.85$) augment two resized global $224\times 224$ views with up to seven native $1:1$ crops ($|\mathcal{B}| \in \{2,7,9\}$); isolated screenshots and detected artworks instead sample compositor-scale multi-FOV center crops ($0.78\times\text{--}0.88\times$ of $\min(W,H)$), avoiding DPI upscaling illusions. At $p_{\text{art}} \ge \tau_{\text{art}} = 0.90$ ($1.59\%$ photo FPR / $70.0\%$ art TPR on train validation), the module emits \texttt{artwork\_domain\_detected}. Over per-view probabilities $\mathbf{p} = \sigma(\mathcal{M}_{\text{A}}(\mathcal{B}))$, native mean $\bar{p}$, maximum $p_{\max}$, 75th percentile $p_{75}$, and top-two average $p_{\text{top2}}$ yield the calibrated AI probability:
+To prevent OS/browser sidebars and mobile status bars from distorting spatial crop statistics regardless of filename, input $X$ first passes through a three-stage blind viewport detector (\texttt{\_isolate\_content\_viewport}) that trims uniform horizontal/vertical solid chrome margins, detects high-widget-density split-pane UI columns ($\ge 6$ structural rows), and extracts the inner photographic canvas ($60/60$ framed train screenshots isolated at $0.983$ mean IoU with $\le 0.62\%$ border trim rate on native camera photos), emitting \texttt{screenshot\_viewport\_isolated}. Next, an in-memory JPEG guard $I = \text{Dec}_{90}(\text{Enc}_{90}(X_{\text{vp}}))$ suppresses brittle perturbations. Specifically, the neural backbone adopts a decoupled Dual-Stream EfficientNet-B0 (\texttt{v5.0-dualstream-224px}): Stream~A (\texttt{tex\_head}) preserves upper-tuned multi-degradation forensic representations without semantic logit damping, while frozen ImageNet-pretrained Stream~B (\texttt{ra\_in1k} + converged \texttt{art\_head}) computes a domain probability $p_{\text{art}}$. For dimensions $(W,H)$, clean photographs ($\neg\text{isScreen} \land p_{\text{art}} < 0.85$) augment two resized global $224\times 224$ views with up to seven native $1:1$ crops ($|\mathcal{B}| \in \{2,7,9\}$); isolated screenshots and detected artworks instead sample compositor-scale multi-FOV center crops ($0.78\text{--}0.88\times$ of $\min(W,H)$), avoiding DPI upscaling illusions. At $p_{\text{art}} \ge \tau_{\text{art}} = 0.90$ ($1.59\%$ photo FPR / $70.0\%$ art TPR on train validation), the module emits \texttt{artwork\_domain\_detected}. Over per-view probabilities $\mathbf{p} = \sigma(\mathcal{M}_{\text{A}}(\mathcal{B}))$, native mean $\bar{p}$, maximum $p_{\max}$, 75th percentile $p_{75}$, and top-two average $p_{\text{top2}}$ yield the calibrated AI probability:
 \begin{equation}
-p_{\text{AI}} =
-\begin{cases}
-0.40 p_{\max} + 0.35 p_{\text{top2}} + 0.25 \bar{p}, & p_{\max} > 0.75 \lor p_{\text{top2}} > 0.60 \\
-0.30 p_{\max} + 0.30 p_{75} + 0.40 \bar{p}, & p_{\max} > 0.55 \lor p_{75} > 0.45 \\
+\begin{aligned}
+p_{\text{AI}} &= \\
+&\begin{cases}
+0.40 p_{\max} + 0.35 p_{\text{top2}} + 0.25 \bar{p}, & p_{\max}\!>\!.75 \lor p_{\text{top2}}\!>\!.60 \\
+0.30 p_{\max} + 0.30 p_{75} + 0.40 \bar{p}, & p_{\max}\!>\!.55 \lor p_{75}\!>\!.45 \\
 0.60 \bar{p} + 0.25 p_{75} + 0.15 p_{\max}, & \text{otherwise.}
 \end{cases}
+\end{aligned}
 \label{eq:patch_pool}
 \end{equation}
 Isolated display viewports avoid the legacy $\le 0.30$ filename-only screenshot confidence cap, while gradient hooks on Stream~A's final convolutional block (\texttt{conv\_head}) compute feature-map importance $\alpha_k = \frac{1}{Z}\sum_{u,v} \frac{\partial Y}{\partial A^k_{u,v}}$ and normalized heatmap $L = \text{Norm}(\text{ReLU}(\sum_k \alpha_k A^k))$ across a $4\times 4$ reticle grid $\mathcal{R}_{r,c}$ quantized into Low ($\le 0.30$), Medium ($0.30\text{--}0.60$), and High ($>0.60$) suspicion zones.
@@ -149,33 +151,38 @@ Double compression fires only when $\max M_{\text{rev}} > 0.35$ and $\text{mean 
 
 To catch localized splices where an authentic high-quality background masks an inserted low-quality patch, a 5-ROI spatial quadrant scan evaluates (\ref{eq:dct_mono}) with $H_{\text{min}}=20$ over regions $R \in \{\text{full}, \text{TL}, \text{TR}, \text{BL}, \text{BR}\}$ whenever $\min(W, H) \ge 192$. Letting $\mathcal{Q}$ denote the subset of valid regions ($|\mathcal{Q}| \ge 4$), a spatial splicing indicator $S_{\text{quad}}$ triggers \texttt{splicing\_detected} ($\in \mathcal{K}_{\text{hard}}$, high severity) when:
 \begin{equation}
-M_{\text{rev}}^{\max} = \max_{R \in \mathcal{Q}} M_{\text{rev}}(R) > 0.45 \quad \land \quad \big(M_{\text{rev}}^{\max} - \min_{R \in \mathcal{Q}} M_{\text{rev}}(R)\big) > 0.28.
+\begin{aligned}
+M_{\text{rev}}^{\max} &= \max_{R \in \mathcal{Q}} M_{\text{rev}}(R) > 0.45 \\
+&\land\; \big(M_{\text{rev}}^{\max} - \min_{R \in \mathcal{Q}} M_{\text{rev}}(R)\big) > 0.28.
+\end{aligned}
 \label{eq:quad_splice}
 \end{equation}
 
 \subsubsection{Orthogonal Physics, C2PA Scanning, Pure-PNG Seams, and Low-Pass Guard}
 For PRNU extraction without external C-extension drift, each color channel $C \in \{R, G, B, \text{gray}\}$ passes through a spatially adaptive Mih\c{c}ak multi-window Wiener residual estimator using local windows $w \in \{3, 5, 7\}$, finest diagonal MAD noise estimation $\sigma_n = \max(\text{median}(|HH|)/0.6745,\, 0.25)$, and zero-mean row/column normalization~\cite{lukas2006digital,chen2008determining}. Inside low-gradient midtone pixels ($\mathcal{M}_{\text{flat}}$: bottom 45\% Sobel magnitude, luminance $\in [15, 240]$), the detector measures normalized residual energy, flat-block brightness correlation $\rho(W, I)$, radial Wiener flatness, $4\times 4$ interquartile regional consistency, and cross-channel Bayer CFA coupling:
 \begin{equation}
-\rho_{RG} = \text{corr}(W_R, W_G\big|_{\mathcal{M}_{\text{flat}}}), \quad
-R_{\text{CFA}} = \frac{\sigma(W_G - \tfrac{1}{2}(W_R+W_B))}{\sigma(W_{\text{gray}}) + \epsilon}, \quad
-R_{C/Y} = \frac{\sigma(W_{Cr}) + \sigma(W_{Cb})}{2\sigma(W_Y) + \epsilon},
+\begin{aligned}
+\rho_{RG} &= \text{corr}(W_R, W_G|_{\mathcal{M}_{\text{flat}}}), \;
+R_{C/Y} = \frac{\sigma(W_{Cr}) + \sigma(W_{Cb})}{2\sigma(W_Y) + \epsilon}, \\
+R_{\text{CFA}} &= \frac{\sigma(W_G - \tfrac{1}{2}(W_R+W_B))}{\sigma(W_{\text{gray}}) + \epsilon},
+\end{aligned}
 \label{eq:bayer_prnu}
 \end{equation}
-where $R_{C/Y}$ activates on lossless non-JPEG streams and $\rho_{RG}, R_{\text{CFA}}$ operate across all color images via calibrated probability $p_{\text{bayer}}$. Phase-1 ingestion augments EXIF/PNG marker matching with a zero-dependency binary C2PA JUMBF parser traversing JPEG \texttt{APP11} (\texttt{0xFF 0xEB}) segments, PNG \texttt{caBX}/\texttt{tEXt} chunks, and ISO/RIFF boxes to detect generator or camera Content Credentials while explicitly tagging offline signatures with \texttt{cryptographic\_signature\_verified: False}. To catch lossless zero-JPEG composites invisible to DCT/ELA, the spatial noise module runs a closed-box 1px razor-seam detector (\texttt{PartnerConfirmed4}) that bridges colinear horizontal and vertical median-residual step spikes via morphological projections; when four boundary edges form a coherent rectangle with composite box score $\ge 0.24$ inside textured surround ($\sigma_{\text{matte}} \ge 3.0$, tuned strictly on training data to $0.33\%$ FP), it emits high-severity \texttt{splicing\_detected}. Parallel classical tracks extract $3\times 3$ median noise excess kurtosis and $4\times 4$ block variance CV, quantized $16\times 16$ block-DCT lexicographic shift vectors for copy-move cloning, Sobel regional luminance gradient variance, YuNet biometric face boundary discontinuity, and 64-bit pHash/dHash fingerprints. Because spatial resampling and Gaussian blur erase true high-frequency energy $E_{\text{hi}}$ relative to mid-band spectral energy $E_{\text{mid}}$, the 2D-FFT detector also evaluates a blind azimuthal low-pass cutoff flag $\text{isLP}$ (emitted as neutral \texttt{low\_pass\_degradation\_detected} when luminance std $\sigma_{\text{gray}} > 5.0$ and $E_{\text{mid}} > 0.015$):
+where $R_{C/Y}$ activates on lossless non-JPEG streams and $\rho_{RG}, R_{\text{CFA}}$ operate across all color images via calibrated probability $p_{\text{bayer}}$. Phase-1 ingestion augments EXIF/PNG marker matching with a zero-dependency binary C2PA JUMBF parser traversing JPEG \texttt{APP11} (\texttt{0xFF 0xEB}) segments, PNG \texttt{caBX}/\texttt{tEXt} chunks, and ISO/RIFF boxes to detect generator or camera Content Credentials while explicitly tagging offline signatures as unverified (\texttt{False}). To catch lossless zero-JPEG composites invisible to DCT/ELA, the spatial noise module runs a closed-box 1px razor-seam detector (\texttt{PartnerConfirmed4}) that bridges colinear horizontal and vertical median-residual step spikes via morphological projections; when four boundary edges form a coherent rectangle with composite box score $\ge 0.24$ inside textured surround ($\sigma_{\text{matte}} \ge 3.0$, tuned strictly on training data to $0.33\%$ FP), it emits high-severity \texttt{splicing\_detected}. Parallel classical tracks extract $3\times 3$ median noise excess kurtosis and $4\times 4$ block variance CV, quantized $16\times 16$ block-DCT lexicographic shift vectors for copy-move cloning, Sobel regional luminance gradient variance, YuNet biometric face boundary discontinuity, and 64-bit pHash/dHash fingerprints. Because spatial resampling and Gaussian blur erase true high-frequency energy $E_{\text{hi}}$ relative to mid-band spectral energy $E_{\text{mid}}$, the 2D-FFT detector also evaluates a blind azimuthal low-pass cutoff flag $\text{isLP}$ (emitted neutrally on low-pass roll-off when luminance std $\sigma_{\text{gray}} > 5.0$ and $E_{\text{mid}} > 0.015$):
 \begin{equation}
-\text{isLP} \iff \left(\frac{E_{\text{hi}}}{E_{\text{mid}} + \epsilon} < 0.18 \;\land\; E_{\text{hi}} < 0.030\right) \;\lor\; E_{\text{hi}} < 0.022.
+\text{isLP}\!\iff\!\left(\frac{E_{\text{hi}}}{E_{\text{mid}}\!+\!\epsilon}\!<\!0.18 \land E_{\text{hi}}\!<\!0.030\right)\!\lor\!E_{\text{hi}}\!<\!0.022.
 \label{eq:lp_cutoff}
 \end{equation}
 
 \subsubsection{Domain-Routed Attenuation and Confidence-Gated Fusion}
-Each emitted evidence tuple $e_i$ carries detector identity, finding tag $f_i$, severity weight $\omega_i \in \{0.3, 0.6, 1.0\}$, confidence $c_i \in [0,1]$, and direction $d_i \in \{+1, -1, 0\}$. Using screenshot detection ($\text{isScreen}$, via filename or \texttt{screenshot\_viewport\_isolated}), Stream~B artwork routing ($\text{isArt}$, via \texttt{artwork\_domain\_detected}), and messaging metadata ($\text{isMsg}$), domain routing first mutes non-diagnostic camera-silicon physics on screenshots (skipping \texttt{fft}, \texttt{noise}, \texttt{prnu} entirely) while scaling UI-chrome editing cues, artworks, messaging re-encodes, and low-pass cutoffs:
+Each emitted evidence tuple $e_i$ carries detector identity, finding tag $f_i$, severity weight $\omega_i \in \{0.3, 0.6, 1.0\}$, confidence $c_i \in [0,1]$, and direction $d_i \in \{+1, -1, 0\}$. Using screenshot detection ($\text{Scr}$, via filename or \texttt{screenshot\_viewport\_isolated}), Stream~B artwork routing ($\text{Art}$, via \texttt{artwork\_domain\_detected}), and messaging metadata ($\text{Msg}$), domain routing first mutes non-diagnostic camera-silicon physics on screenshots (skipping \texttt{fft}, \texttt{noise}, \texttt{prnu} entirely) while scaling UI-chrome editing cues, artworks, messaging re-encodes, and low-pass cutoffs:
 \begin{equation}
 r^{\text{dom}}_i = R[e_i.\text{det}] \cdot
 \begin{cases}
-0.00, & \text{isScreen} \land e_i.\text{det} \in \{\text{fft, noise, prnu}\} \\
-0.15, & \text{isScreen} \land e_i.\text{det} \in \{\text{copy\_move, light, ela}\} \\
-0.20, & \text{isArt} \land e_i.\text{det} \in \{\text{fft, noise, prnu}\} \\
-0.60, & \text{isMsg} \land e_i.\text{det} \in \{\text{prnu, noise}\} \\
+0.00, & \text{Scr} \land e_i.\text{det}\!\in\!\{\text{fft, noise, prnu}\} \\
+0.15, & \text{Scr} \land e_i.\text{det}\!\in\!\{\text{cm, light, ela}\} \\
+0.20, & \text{Art} \land e_i.\text{det}\!\in\!\{\text{fft, noise, prnu}\} \\
+0.60, & \text{Msg} \land e_i.\text{det}\!\in\!\{\text{prnu, noise}\} \\
 1.00, & \text{otherwise},
 \end{cases}
 \label{eq:chan_atten}
@@ -183,7 +190,7 @@ r^{\text{dom}}_i = R[e_i.\text{det}] \cdot
 \begin{equation}
 r'_i =
 \begin{cases}
-0.25\,r^{\text{dom}}_i, & \text{if } \text{isLP} \land e_i.\text{det} \in \{\text{fft, noise, prnu}\} \\
+0.25\,r^{\text{dom}}_i, & \text{isLP} \land e_i.\text{det}\!\in\!\{\text{fft, noise, prnu}\} \\
 r^{\text{dom}}_i, & \text{otherwise.}
 \end{cases}
 \label{eq:lp_atten}
@@ -192,7 +199,8 @@ Using effective weight $w_i = r'_i \cdot \omega_i \cdot \text{clip}(c_i, 0, 1)$,
 \begin{align}
 L_{\text{AI}} &= 50 + 45 \cdot \text{clip}\!\left(\frac{S_{\text{dir}}}{W_{\text{dir}} + \epsilon}, -1, 1\right), \\
 M &= \min\!\left(1.0,\frac{W_{\text{dir}} + 0.5 W_{\text{edit}}}{2.2}\right), \\
-C &= 100 \cdot M \cdot \big(0.5 + 0.5\,\overline{r'}\big), \quad L_{\text{Edit}} = \min\!\left(100, \frac{100 W_{\text{edit}}}{1.2}\right).
+C &= 100 \cdot M \cdot \big(0.5 + 0.5\,\overline{r'}\big), \\
+L_{\text{Edit}} &= \min\!\left(100, \frac{100 W_{\text{edit}}}{1.2}\right).
 \label{eq:axes}
 \end{align}
 To eliminate cross-axis verdict collapse, $\mathcal{K}_{\text{edit}}$ splits into structural tampering cues $\mathcal{K}_{\text{hard}}$ (\texttt{copy\_move}, \texttt{clone\_editing}, \texttt{splicing}, \texttt{face\_boundary}, EXIF \texttt{editing\_software}), strong double-JPEG cues $\mathcal{K}_{\text{strong}}$, and soft lighting/noise/medium-ELA variance $\mathcal{K}_{\text{soft}}$. Defining $H_{\text{tamper}} = \exists e_i: f_i \in \mathcal{K}_{\text{hard}} \land c_i \ge 0.45$, significant editing holds if $L_{\text{Edit}} \ge 25$ is corroborated by $\mathcal{K}_{\text{hard}}$, $\mathcal{K}_{\text{strong}}$, high-severity ELA ($c_i \ge 0.70$ or high severity), or overwhelming variance $L_{\text{Edit}} \ge 45$:
@@ -204,7 +212,7 @@ V =
 \text{Likely AI-Generated}, & L_{\text{AI}} \ge 55 \land \neg E_{\text{sig}} \\
 \text{Likely Authentic}, & L_{\text{AI}} \le 45 \land \neg E_{\text{sig}} \\
 \text{Likely Edited}, & E_{\text{sig}} \\
-\text{Likely AI / Authentic}, & \text{boundary tie-break } L_{\text{AI}} > 50.
+\text{Likely AI / Authentic}, & \text{tie-break } L_{\text{AI}} > 50.
 \end{cases}
 \label{eq:hierarchy}
 \end{equation}
@@ -216,18 +224,18 @@ Fig.~\ref{fig:arch} illustrates both the layered software framework and the six-
 (3)~Phase-1 screening parses EXIF tags, 128\,KB binary strings, C2PA JUMBF boxes (\texttt{APP11}/\texttt{caBX}), and channel filenames (\texttt{WhatsApp}/screenshot heuristics);
 (4)~a four-worker \texttt{ThreadPoolExecutor} concurrently runs all eleven multimodal specialists across deep viewport/Dual-Stream extraction (Fig.~\ref{fig:tta}) and classical sensor, compression, seam, clone, lighting, face, and hash engines (Fig.~\ref{fig:signals});
 (5)~the context-aware aggregator (Fig.~\ref{fig:fusion}) applies domain routing ($\text{Screen}, \text{Art}, \text{Msg}, \text{LP}$) and confidence-gated hierarchical arbitration; and
-(6)~the full evidence trace, verdict, and $4\times 4$ Grad-CAM reticle persist inside the six-table SQLite/PostgreSQL schema for printable HTML/PDF case reporting.
+(6)~the full evidence trace, verdict, and $4\times 4$ Grad-CAM reticle persist inside the five-table SQLite/PostgreSQL schema for printable HTML/PDF case reporting.
 
 \begin{figure*}[t]
 \centering
-\includegraphics[width=0.95\textwidth]{figures/fig2_system_architecture.pdf}
+\includegraphics[width=0.84\textwidth]{figures/fig2_system_architecture.pdf}
 \caption{End-to-end framework architecture and six-stage operational workflow connecting client interfaces (Next.js UI and Chrome MV3 extension), FastAPI ingestion gateway, Phase-1 metadata/C2PA screening, Phase-2 four-worker concurrent multi-modal detectors, context-aware hierarchical aggregator, and relational case persistence.}
 \label{fig:arch}
 \end{figure*}
 
 \begin{figure*}[t]
 \centering
-\includegraphics[width=0.95\textwidth]{figures/fig3_signal_extraction.pdf}
+\includegraphics[width=0.84\textwidth]{figures/fig3_signal_extraction.pdf}
 \caption{Parallel classical physics, transform-domain, block-cloning, and biometric signal extraction pipelines executing alongside deep neural inference.}
 \label{fig:signals}
 \end{figure*}
@@ -339,7 +347,7 @@ Fig.~\ref{fig:roc} displays empirical ROC discrimination and the exact four-regi
 
 \begin{figure*}[t]
 \centering
-\includegraphics[width=0.93\textwidth]{figures/fig6_roc_confusion.pdf}
+\includegraphics[width=0.84\textwidth]{figures/fig6_roc_confusion.pdf}
 \caption{Empirical ROC discrimination across baselines and exact four-regime confusion matrix over the calibrated $N=500$ benchmark.}
 \label{fig:roc}
 \end{figure*}
@@ -349,7 +357,7 @@ To isolate the contribution of Dual-Stream multi-degradation tuning, header-cali
 
 \begin{figure*}[t]
 \centering
-\includegraphics[width=0.93\textwidth]{figures/fig7_before_after_generators.pdf}
+\includegraphics[width=0.84\textwidth]{figures/fig7_before_after_generators.pdf}
 \caption{Before-vs.-after strict four-regime accuracy across five synthetic image generators and real splits ($N=500$), reducing clean false-edit alerts from 19 to 3.}
 \label{fig:gen_gain}
 \end{figure*}
@@ -359,7 +367,7 @@ Fig.~\ref{fig:robust} evaluates the nine-condition social-channel and low-pass s
 
 \begin{figure*}[t]
 \centering
-\includegraphics[width=0.93\textwidth]{figures/fig8_compression_robustness.pdf}
+\includegraphics[width=0.84\textwidth]{figures/fig8_compression_robustness.pdf}
 \caption{Multi-stage resilience across JPEG compression ($Q=30\text{--}80$, WhatsApp, Dbl-JPEG), 50\% resizing, $\sigma=1.5$ Gaussian blur, and localized/screenshot/art breakthroughs.}
 \label{fig:robust}
 \end{figure*}
@@ -380,7 +388,7 @@ Systematic cross-stage ablation and failure-mode testing across $N=1,573$ held-o
 
 \begin{figure*}[t]
 \centering
-\includegraphics[width=0.96\textwidth]{figures/fig10_discoveries_innovations_map.pdf}
+\includegraphics[width=0.84\textwidth]{figures/fig10_discoveries_innovations_map.pdf}
 \caption{Problem--Solution--Advancement mapping across all eight failure analyses (D1--D8), separating classical bug/domain repairs (D1, D4, D5) from custom routing and spatial heuristics (D2, D3, D6, D7, D8) alongside measured before-vs.-after accuracy gains.}
 \label{fig:disc_map}
 \end{figure*}
@@ -422,7 +430,7 @@ Kaggle AiArtData (Held-Out OOD) & 162 & AI Detected / Bin All & 69.1\% AI (61.8\
 \end{table}
 
 \subsection{Baseline Comparison and Ablation Study}
-Table~\ref{tab:baselines} benchmarks single-modality baselines against the proposed multi-modal fusion over $N=500$ held-out samples. Metadata alone cannot discriminate stripped diffusion PNGs (50.00\% accuracy), and isolated 2D-FFT/noise heuristics (49.40\%--56.80\%) lack cross-generator generalization on clean exports, while upgraded Mih\c{c}ak-Bayer PRNU improves to 59.80\% (61.42\% F1, $0.8000$ continuous $p_{\text{bayer}}$ AUC on native HighRes). On clean single-regime binary distinction, Dual-Stream Stream~A Patch-TTA + $Q=90$ reaches 95.40\% accuracy (0.9871 AUC), while full 11-detector fusion prioritizes lower false-positive risk (5.20\% FPR, 94.40\% binary accuracy, 94.38\% F1, 0.9614 AUC) alongside multi-regime tampering triage (82.5\%), blind screenshot isolation (92.50\% strict), artwork domain adaptation (73.4\%), uncertainty abstention, and $4\times 4$ Grad-CAM attribution, while beating standalone TTA under heavy optical blur (88.3\% vs. 85.0\%) and Q30 compression.
+Table~\ref{tab:baselines} benchmarks both classical/neural single-modality ablations and two external open-source detectors (\texttt{CNNDetection}~\cite{wang2020cnn} and \texttt{UniversalFakeDetect}~\cite{ojha2023towards}) against our multi-modal fusion over $N=500$ held-out images. Because public \texttt{CNNDetection} (\texttt{blur\_jpg\_prob0.5}) and \texttt{UniversalFakeDetect} (\texttt{CLIP ViT-L/14}) checkpoints were trained solely on GAN families (ProGAN), their default $0.5$ operating threshold under-detects modern diffusion generators ($50.20\%$ and $50.60\%$ accuracy, $0.4\%$--$1.6\%$ recall, $0.5916$ / $0.5550$ AUC), collapsing similarly to $49.81\%$ / $49.44\%$ mean across our $540$ channel stresses, $51.67\%$ / $50.00\%$ on screenshots ($N=120$), and $45.39\%$ / $54.95\%$ on Art OOD ($N=293$), while providing zero localization or tampering detection. Likewise, metadata alone cannot discriminate stripped diffusion PNGs ($50.00\%$), isolated FFT/noise heuristics reach $49.40\%$--$56.80\%$, and upgraded Mih\c{c}ak-Bayer PRNU improves to $59.80\%$ ($61.42\%$ F1, $0.8000$ continuous $p_{\text{bayer}}$ AUC on native HighRes). On clean single-regime binary distinction, Dual-Stream Stream~A Patch-TTA + $Q=90$ reaches $95.40\%$ accuracy ($0.9871$ AUC), while full 11-detector fusion prioritizes lower false-positive risk ($5.20\%$ FPR, $94.40\%$ binary accuracy, $94.38\%$ F1, $0.9614$ AUC) alongside multi-regime tampering triage ($82.5\%$), blind screenshot isolation ($92.50\%$ strict), artwork domain adaptation ($73.4\%$), uncertainty abstention, and $4\times 4$ Grad-CAM attribution, while beating standalone TTA under heavy optical blur ($88.3\%$ vs. $85.0\%$) and Q30 compression.
 
 Table~\ref{tab:ablation} presents the leave-group-out ablation study over $N=500$. Removing deep learning drops accuracy to 58.40\% (46.94\% F1, 0.6261 AUC) and cuts mean confidence from 74.4\% to 19.8\%, safely routing 314/500 ambiguous samples into Inconclusive abstention while proving classical Mih\c{c}ak-Bayer and spectral physics retain real signal. Removing sensor and noise physics drops mean confidence by 8.2 percentage points (74.4\% to 66.2\%) and multiplies abstentions more than fourfold (3 to 13), while removing spectral/compression cuts binary accuracy (94.20\%) and disables tampering triage altogether.
 
@@ -436,6 +444,8 @@ Table~\ref{tab:ablation} presents the leave-group-out ablation study over $N=500
 \toprule
 \textbf{Method / Detector} & \textbf{Acc. (\%)} & \textbf{Prec. (\%)} & \textbf{Rec. (\%)} & \textbf{F1 (\%)} & \textbf{ROC-AUC} \\
 \midrule
+CNNDetection~\cite{wang2020cnn} (ProGAN) & 50.20 & 100.00 & 0.40 & 0.80 & 0.5916 \\
+UniversalFakeDetect~\cite{ojha2023towards} (CLIP) & 50.60 & 80.00 & 1.60 & 3.14 & 0.5550 \\
 Metadata Provenance Only & 50.00 & 50.00 & 100.00 & 66.67 & 0.5000 \\
 2D-FFT Frequency Only & 49.40 & 42.11 & 3.20 & 5.95 & 0.4943 \\
 Spatial Noise Residual Only & 56.80 & 56.34 & 60.40 & 58.30 & 0.5654 \\
